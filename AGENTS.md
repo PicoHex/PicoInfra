@@ -1,0 +1,68 @@
+# Upstream: PicoSerDe is at `2026.18.0`, and this repo is on it
+
+**Read the `picohex-picoserde` skill before adapting.** That skill is the usage source of truth: what the
+API is, what each format carries, what is refused, and which target framework you get. This file only says
+*what changed since you pinned* and *what it will do to you*.
+
+## Where you are
+
+**This repository is now on `2026.18.0`** — the bump has happened, so the sections below are the record of
+what that bump changed rather than a to-do list. It is kept because the two silent defects are worth finding
+by grep, and because "what 2026.13.x did differently" is the question a bisect asks.
+
+## Two defects you may already be exposed to
+
+Both were **silent** — no exception, no diagnostic, a value simply was not there. If this repo serialises
+either shape, the data is being lost on the current pin.
+
+1. **An `object?` member never reached the wire** (`2026.14.0`). JSON threw
+   `Cannot close object: property name was written with no value`; MessagePack and INI returned `null` on
+   read while the other side held a value. Fixed by routing the member position through the any-value chain.
+2. **A polymorphic type reached as a *member* lost its discriminator and its derived members**
+   (`2026.16.0`). TOML, YAML and MessagePack wrote `{Id:3}` with no `$type` and deserialised it back as the
+   **base** type. JSON was correct, and MessagePack was correct for list *elements* — which is why this one
+   survived so long. Documents written before the fix cannot be recovered: re-serialise from the objects you
+   still hold.
+
+## Behaviour changes that surface the moment you bump
+
+These throw where `2026.13.*` accepted (all now enforced, and the suite passes on them). Each names its clause, so a failing document can be checked against
+the standard rather than against us.
+
+| Release | Now refused | Arbiter |
+|---|---|---|
+| `2026.15.0` | TOML duplicate key (`A = 1` twice) | TOML 1.0 section Keys; `tomllib` refuses |
+| `2026.15.0` | YAML tab used as indentation | YAML 1.2 section 6.1; PyYAML refuses |
+| `2026.15.0` | YAML unterminated quoted scalar (`A: "oops`) | YAML 1.2 section 7.3.1; PyYAML refuses |
+| `2026.15.0` | YAML unknown escape (`A: "x\qy"`) | YAML 1.2 section 5.7; the JSON path always refused `\q` |
+| `2026.16.0` | Streaming trailing data (`{"N":1} 7`) | the two paths share semantics; the byte path refused it |
+| `2026.16.0` | DOM negative index (`RootElement[-1]`) | it silently returned element 0 |
+| `2026.17.0` | TOML table header repeated where the spec forbids it | TOML 1.0 sections Table / Array of Tables / Inline Table |
+| `2026.17.0` | YAML unknown or application tag | YAML 1.2 sections 6.7-6.9; PyYAML raises |
+
+**`2026.17.0` also starts *applying* YAML tags** (`!!str`, `!!int`, `!!float`, `!!bool`, `!!null`), which
+`2026.13.*` silently dropped — a document that relied on `!!str 1` meaning the number `1` now yields `"1"`.
+
+## What is new that you did not have
+
+- **`RegisterCustom<T>` for TOML, YAML and INI** (`2026.17.0`, nine new public members). JSON and MessagePack
+  had it all along; the other three had only `Register`. Each format now consults the registry in the
+  **member**, **element** and **dictionary-value** positions.
+- **One target framework** (`2026.14.2`): upstream grew a `net11.0` asset. This repo consumes `net11.0` and
+  targets it alone — every PicoInfra project is single-targeted `net11.0`, so nothing is left on an older
+  asset and behaviour everywhere is `net11.0` behaviour.
+
+## What to do
+
+1. **Read the skill first** — `picohex-picoserde`. It is organised by what a caller needs (supported types,
+   per-format limits, what throws, TFM choice), not by release.
+2. **Bump to `2026.17.*`** and run this repo's suite. Expect failures only from the eight refusals above, and
+   check each failing document against its clause — every one of them was invalid input.
+3. **Re-check any workaround you wrote against `2026.13.*`.** Two PicoCfg workarounds were recorded upstream as
+   removable once the YAML depth handling and the `ObjectStart` convention changed; the current behaviour is
+   the standard's.
+4. **After bumping, re-serialise anything that went through the two defects above** — a document written by
+   `2026.13.*` that carried a polymorphic member is missing the discriminator for good.
+
+*Written by PicoSerDe when it reached `2026.17.0`. Kept as a file rather than a message because this repo has
+no `AGENTS.md` for an agent to pick up, and because the two defects are worth finding later by grep.*
