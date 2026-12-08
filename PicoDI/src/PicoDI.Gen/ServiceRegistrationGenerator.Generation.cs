@@ -72,7 +72,6 @@ internal static partial class ServiceRegistrationSourceEmitter
         AppendModuleInitializer(sb, generatedConfiguratorId);
         AppendConfigureGeneratedServicesMethod(sb);
         AppendGeneratedRegistrationCore(sb, registrations);
-        AppendEnumerableRegistrations(sb, registrations);
         sb.AppendLine("    }");
         sb.AppendLine();
 
@@ -216,35 +215,6 @@ internal static partial class ServiceRegistrationSourceEmitter
 
         sb.AppendLine($"            {lifetimeEnum}));");
         sb.AppendLine();
-    }
-
-    private static void AppendEnumerableRegistrations(
-        StringBuilder sb,
-        ImmutableArray<ServiceRegistration> registrations
-    )
-    {
-        sb.AppendLine("        // IEnumerable<T> registrations for AOT compatibility");
-
-        foreach (
-            var serviceTypeFullName in registrations
-                .GroupBy(r => r.ServiceTypeFullName)
-                .Select(g => g.Key)
-        )
-        {
-            sb.AppendLine("        container.Register(global::PicoDI.Abs.SvcDescriptor.Create(");
-            sb.AppendLine(
-                $"            typeof(global::System.Collections.Generic.IEnumerable<{serviceTypeFullName}>),"
-            );
-            sb.AppendLine("            static scope => global::System.Linq.Enumerable.ToArray(");
-            sb.AppendLine(
-                $"                global::System.Linq.Enumerable.Cast<{serviceTypeFullName}>("
-            );
-            sb.AppendLine(
-                $"                    scope.GetServices(typeof({serviceTypeFullName})))),"
-            );
-            sb.AppendLine("            global::PicoDI.Abs.SvcLifetime.Transient));");
-            sb.AppendLine();
-        }
     }
 
     /// <summary>
