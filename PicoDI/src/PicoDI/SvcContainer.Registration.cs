@@ -83,6 +83,12 @@ public sealed partial class SvcContainer
                 // Validate before freezing so a failed Build can be retried.
                 TrackHostedServicesFromRegistrations(cache);
 
+                // Derive one IEnumerable<T> wrapper per registered type from the complete registry
+                // rather than emitting a Register call for every one of them from the generator.
+                // Must run HERE: after ToFrozenDictionary the registry is immutable, so a wrapper
+                // cannot be added lazily on first resolve.
+                AddEnumerableRegistrations(cache);
+
                 // Convert lists to arrays for frozen storage.
                 var frozenCache = cache.ToFrozenDictionary(
                     static kvp => kvp.Key,
