@@ -56,8 +56,9 @@ the standard rather than against us.
 
 1. **Read the skill first** — `picohex-picoserde`. It is organised by what a caller needs (supported types,
    per-format limits, what throws, TFM choice), not by release.
-2. **Bump to `2026.17.*`** and run this repo's suite. Expect failures only from the eight refusals above, and
-   check each failing document against its clause — every one of them was invalid input.
+2. **The bump is done** (`2026.18.*`, done in `073a3d4`) — this step is the record of what it cost: the eight
+   refusals above were the only failures, and each failing document was checked against its clause. Every one
+   of them was invalid input.
 3. **Re-check any workaround you wrote against `2026.13.*`.** Two PicoCfg workarounds were recorded upstream as
    removable once the YAML depth handling and the `ObjectStart` convention changed; the current behaviour is
    the standard's.
