@@ -488,15 +488,11 @@ public class ContainerLifecycleTests
     {
         await using var container = new SvcContainer(autoConfigureFromGenerator: false);
 
-        SvcContainerAutoConfiguration.RegisterConfigurator(
-            "test-duplicate-key",
-            static c =>
-                c.RegisterSingleton<IConfigurableService>(_ => new ConfigurableService("first"))
+        SvcContainerAutoConfiguration.RegisterConfigurator("test-duplicate-key", static c =>
+            c.RegisterSingleton<IConfigurableService>(_ => new ConfigurableService("first"))
         );
-        SvcContainerAutoConfiguration.RegisterConfigurator(
-            "test-duplicate-key",
-            static c =>
-                c.RegisterSingleton<IConfigurableService>(_ => new ConfigurableService("second"))
+        SvcContainerAutoConfiguration.RegisterConfigurator("test-duplicate-key", static c =>
+            c.RegisterSingleton<IConfigurableService>(_ => new ConfigurableService("second"))
         );
 
         await Assert.That(SvcContainerAutoConfiguration.TryApplyConfiguration(container)).IsTrue();
@@ -610,23 +606,21 @@ public class ContainerLifecycleTests
         if (assembly.GetType(typeName) is not { } type)
         {
             // Fallback: scan all types in the PicoDI.Generated namespace
-            type =
-                assembly
-                    .GetTypes()
-                    .FirstOrDefault(t =>
-                        t.FullName?.StartsWith(
-                            "PicoDI.Generated.GeneratedServiceRegistrations_",
-                            StringComparison.Ordinal
-                        ) == true
-                    )
+            type = assembly
+                .GetTypes()
+                .FirstOrDefault(t =>
+                    t.FullName?.StartsWith(
+                        "PicoDI.Generated.GeneratedServiceRegistrations_",
+                        StringComparison.Ordinal
+                    ) == true
+                )
                 ?? throw new InvalidOperationException(
                     $"Generated configurator type not found. Expected '{typeName}' or a type "
                         + "matching 'PicoDI.Generated.GeneratedServiceRegistrations_*'."
                 );
         }
 
-        var method =
-            type.GetMethod("ConfigureGeneratedServices", [typeof(ISvcContainer)])
+        var method = type.GetMethod("ConfigureGeneratedServices", [typeof(ISvcContainer)])
             ?? throw new InvalidOperationException(
                 $"Method 'ConfigureGeneratedServices' not found on '{type.FullName}'."
             );

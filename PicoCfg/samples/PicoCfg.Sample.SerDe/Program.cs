@@ -27,171 +27,125 @@ var testResults = new List<bool>();
 
 // ── JSON ──
 
-await Test(
-    "JSON — simple object",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddJson("""{"App":{"Name":"PicoCfg","Port":8080},"Debug":true}""")
-            .BuildAsync();
-        return root.GetValue("App:Name") == "PicoCfg"
-            && root.GetValue("App:Port") == "8080"
-            && root.GetValue("Debug") == "true";
-    }
-);
+await Test("JSON — simple object", async () =>
+{
+    var root = await Cfg.CreateBuilder()
+        .AddJson("""{"App":{"Name":"PicoCfg","Port":8080},"Debug":true}""")
+        .BuildAsync();
+    return root.GetValue("App:Name") == "PicoCfg"
+        && root.GetValue("App:Port") == "8080"
+        && root.GetValue("Debug") == "true";
+});
 
-await Test(
-    "JSON — nested objects",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddJson("""{"Logging":{"Level":"Debug","File":{"Path":"/logs/app.log"}}}""")
-            .BuildAsync();
-        return root.GetValue("Logging:Level") == "Debug"
-            && root.GetValue("Logging:File:Path") == "/logs/app.log";
-    }
-);
+await Test("JSON — nested objects", async () =>
+{
+    var root = await Cfg.CreateBuilder()
+        .AddJson("""{"Logging":{"Level":"Debug","File":{"Path":"/logs/app.log"}}}""")
+        .BuildAsync();
+    return root.GetValue("Logging:Level") == "Debug"
+        && root.GetValue("Logging:File:Path") == "/logs/app.log";
+});
 
-await Test(
-    "JSON — last source wins",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddJson("""{"Key":"first"}""")
-            .AddJson("""{"Key":"second"}""")
-            .BuildAsync();
-        return root.GetValue("Key") == "second";
-    }
-);
+await Test("JSON — last source wins", async () =>
+{
+    var root = await Cfg.CreateBuilder()
+        .AddJson("""{"Key":"first"}""")
+        .AddJson("""{"Key":"second"}""")
+        .BuildAsync();
+    return root.GetValue("Key") == "second";
+});
 
 // ── YAML ──
 
-await Test(
-    "YAML — simple mapping",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddYaml("Name: PicoCfg\nVersion: \"2.0\"")
-            .BuildAsync();
-        return root.GetValue("Name") == "PicoCfg" && root.GetValue("Version") == "2.0";
-    }
-);
+await Test("YAML — simple mapping", async () =>
+{
+    var root = await Cfg.CreateBuilder().AddYaml("Name: PicoCfg\nVersion: \"2.0\"").BuildAsync();
+    return root.GetValue("Name") == "PicoCfg" && root.GetValue("Version") == "2.0";
+});
 
-await Test(
-    "YAML — nested mapping",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddYaml("Server:\n  Host: localhost\n  Port: \"5432\"")
-            .BuildAsync();
-        return root.GetValue("Server:Host") == "localhost"
-            && root.GetValue("Server:Port") == "5432";
-    }
-);
+await Test("YAML — nested mapping", async () =>
+{
+    var root = await Cfg.CreateBuilder()
+        .AddYaml("Server:\n  Host: localhost\n  Port: \"5432\"")
+        .BuildAsync();
+    return root.GetValue("Server:Host") == "localhost" && root.GetValue("Server:Port") == "5432";
+});
 
 // ── INI ──
 
-await Test(
-    "INI — sections",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddIni("[Database]\nServer=db.example.com\nPort=5432\n[App]\nName=PicoCfg")
-            .BuildAsync();
-        return root.GetValue("Database:Server") == "db.example.com"
-            && root.GetValue("Database:Port") == "5432"
-            && root.GetValue("App:Name") == "PicoCfg";
-    }
-);
+await Test("INI — sections", async () =>
+{
+    var root = await Cfg.CreateBuilder()
+        .AddIni("[Database]\nServer=db.example.com\nPort=5432\n[App]\nName=PicoCfg")
+        .BuildAsync();
+    return root.GetValue("Database:Server") == "db.example.com"
+        && root.GetValue("Database:Port") == "5432"
+        && root.GetValue("App:Name") == "PicoCfg";
+});
 
-await Test(
-    "INI — nested sections (dot notation)",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddIni("[Parent]\nKey=value1\n[Parent.Child]\nKey=value2")
-            .BuildAsync();
-        return root.GetValue("Parent:Key") == "value1"
-            && root.GetValue("Parent:Child:Key") == "value2";
-    }
-);
+await Test("INI — nested sections (dot notation)", async () =>
+{
+    var root = await Cfg.CreateBuilder()
+        .AddIni("[Parent]\nKey=value1\n[Parent.Child]\nKey=value2")
+        .BuildAsync();
+    return root.GetValue("Parent:Key") == "value1" && root.GetValue("Parent:Child:Key") == "value2";
+});
 
 // ── TOML ──
 
-await Test(
-    "TOML — tables",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddToml("[Server]\nHost = \"example.com\"\nPort = 8080")
-            .BuildAsync();
-        return root.GetValue("Server:Host") == "example.com"
-            && root.GetValue("Server:Port") == "8080";
-    }
-);
+await Test("TOML — tables", async () =>
+{
+    var root = await Cfg.CreateBuilder()
+        .AddToml("[Server]\nHost = \"example.com\"\nPort = 8080")
+        .BuildAsync();
+    return root.GetValue("Server:Host") == "example.com" && root.GetValue("Server:Port") == "8080";
+});
 
-await Test(
-    "TOML — mixed formats with priority",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder()
-            .AddJson("""{"Shared":"from-json","JsonOnly":"yes"}""")
-            .AddYaml("Shared: from-yaml\nYamlOnly: yes")
-            .AddIni("[Section]\nShared=from-ini\nIniOnly=yes")
-            .AddToml("Shared = \"from-toml\"\nTomlOnly = \"yes\"")
-            .BuildAsync();
+await Test("TOML — mixed formats with priority", async () =>
+{
+    var root = await Cfg.CreateBuilder()
+        .AddJson("""{"Shared":"from-json","JsonOnly":"yes"}""")
+        .AddYaml("Shared: from-yaml\nYamlOnly: yes")
+        .AddIni("[Section]\nShared=from-ini\nIniOnly=yes")
+        .AddToml("Shared = \"from-toml\"\nTomlOnly = \"yes\"")
+        .BuildAsync();
 
-        return root.GetValue("Shared") == "from-toml" // last source wins
-            && root.GetValue("JsonOnly") == "yes"
-            && root.GetValue("YamlOnly") == "yes"
-            && root.GetValue("Section:IniOnly") == "yes"
-            && root.GetValue("TomlOnly") == "yes";
-    }
-);
+    return root.GetValue("Shared") == "from-toml" // last source wins
+        && root.GetValue("JsonOnly") == "yes"
+        && root.GetValue("YamlOnly") == "yes"
+        && root.GetValue("Section:IniOnly") == "yes"
+        && root.GetValue("TomlOnly") == "yes";
+});
 
 // ── File-based sources ──
 
-await Test(
-    "File — AddJsonFile from disk",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder().AddJsonFile(jsonFile).BuildAsync();
-        return root.GetValue("App:Name") == "PicoCfg"
-            && root.GetValue("App:Port") == "8080"
-            && root.GetValue("Debug") == "true";
-    }
-);
+await Test("File — AddJsonFile from disk", async () =>
+{
+    var root = await Cfg.CreateBuilder().AddJsonFile(jsonFile).BuildAsync();
+    return root.GetValue("App:Name") == "PicoCfg"
+        && root.GetValue("App:Port") == "8080"
+        && root.GetValue("Debug") == "true";
+});
 
-await Test(
-    "File — AddYamlFile from disk",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder().AddYamlFile(yamlFile).BuildAsync();
-        return root.GetValue("Server:Host") == "localhost"
-            && root.GetValue("Server:Port") == "5432";
-    }
-);
+await Test("File — AddYamlFile from disk", async () =>
+{
+    var root = await Cfg.CreateBuilder().AddYamlFile(yamlFile).BuildAsync();
+    return root.GetValue("Server:Host") == "localhost" && root.GetValue("Server:Port") == "5432";
+});
 
-await Test(
-    "File — AddIniFile from disk",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder().AddIniFile(iniFile).BuildAsync();
-        return root.GetValue("Database:Server") == "db.example.com"
-            && root.GetValue("Database:Port") == "5432"
-            && root.GetValue("App:Name") == "PicoCfg";
-    }
-);
+await Test("File — AddIniFile from disk", async () =>
+{
+    var root = await Cfg.CreateBuilder().AddIniFile(iniFile).BuildAsync();
+    return root.GetValue("Database:Server") == "db.example.com"
+        && root.GetValue("Database:Port") == "5432"
+        && root.GetValue("App:Name") == "PicoCfg";
+});
 
-await Test(
-    "File — AddTomlFile from disk",
-    async () =>
-    {
-        var root = await Cfg.CreateBuilder().AddTomlFile(tomlFile).BuildAsync();
-        return root.GetValue("Server:Host") == "example.com"
-            && root.GetValue("Server:Port") == "8080";
-    }
-);
+await Test("File — AddTomlFile from disk", async () =>
+{
+    var root = await Cfg.CreateBuilder().AddTomlFile(tomlFile).BuildAsync();
+    return root.GetValue("Server:Host") == "example.com" && root.GetValue("Server:Port") == "8080";
+});
 
 // ── Summary ──
 

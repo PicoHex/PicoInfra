@@ -35,14 +35,11 @@ public class CfgSnapshotComposerTests
             20
         );
 
-        var snapshot = CfgSnapshotComposer.CreateSnapshot(
-            [first, second],
-            (values, fingerprint) =>
-            {
-                mergedValues = new Dictionary<string, string>(values);
-                return new CfgSnapshot(values, fingerprint);
-            }
-        );
+        var snapshot = CfgSnapshotComposer.CreateSnapshot([first, second], (values, fingerprint) =>
+        {
+            mergedValues = new Dictionary<string, string>(values);
+            return new CfgSnapshot(values, fingerprint);
+        });
 
         await Assert.That(mergedValues).IsNotNull();
         await Assert.That(mergedValues!["shared"]).IsEqualTo("second");
@@ -59,15 +56,12 @@ public class CfgSnapshotComposerTests
         var first = CreateSnapshot(new Dictionary<string, string> { ["alpha"] = "1" }, 1);
         var second = CreateSnapshot(new Dictionary<string, string> { ["beta"] = "2" }, 2);
 
-        _ = CfgSnapshotComposer.CreateSnapshot(
-            [first, second],
-            (values, fingerprint) =>
-            {
-                mergedValues = new Dictionary<string, string>(values);
-                observedFingerprint = fingerprint;
-                return new CfgSnapshot(values, fingerprint);
-            }
-        );
+        _ = CfgSnapshotComposer.CreateSnapshot([first, second], (values, fingerprint) =>
+        {
+            mergedValues = new Dictionary<string, string>(values);
+            observedFingerprint = fingerprint;
+            return new CfgSnapshot(values, fingerprint);
+        });
 
         await Assert.That(mergedValues).IsNotNull();
         var expectedFingerprint = ConfigDataComparer.ComputeFingerprint(mergedValues!);

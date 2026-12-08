@@ -38,27 +38,24 @@ public class DeferredAutoConfigurationRaceTests
             using var configuratorStarted = new ManualResetEventSlim(false);
             using var releaseConfigurator = new ManualResetEventSlim(false);
 
-            GeneratorConfiguratorRegistry.RegisterDeferred(
-                "race::deferred",
-                c =>
-                {
-                    // The registry is process-global: only drive the container under
-                    // test (another parallel test's container must be unaffected).
-                    if (!ReferenceEquals(c, container))
-                        return;
+            GeneratorConfiguratorRegistry.RegisterDeferred("race::deferred", c =>
+            {
+                // The registry is process-global: only drive the container under
+                // test (another parallel test's container must be unaffected).
+                if (!ReferenceEquals(c, container))
+                    return;
 
-                    c.RegisterScoped<ISimpleService>(static _ => new SimpleService());
-                    configuratorStarted.Set();
+                c.RegisterScoped<ISimpleService>(static _ => new SimpleService());
+                configuratorStarted.Set();
 
-                    // Hold the configurator open so the concurrent first-scope
-                    // callers get a wide window to race the freeze.
-                    releaseConfigurator.Wait(TimeSpan.FromSeconds(10));
+                // Hold the configurator open so the concurrent first-scope
+                // callers get a wide window to race the freeze.
+                releaseConfigurator.Wait(TimeSpan.FromSeconds(10));
 
-                    // Under the bug this call hits a container that was frozen by a
-                    // concurrent Build() and throws.
-                    c.RegisterScoped<ILevelOneService>(static _ => new LevelOneService());
-                }
-            );
+                // Under the bug this call hits a container that was frozen by a
+                // concurrent Build() and throws.
+                c.RegisterScoped<ILevelOneService>(static _ => new LevelOneService());
+            });
 
             var failures = new ConcurrentBag<Exception>();
 
@@ -135,19 +132,16 @@ public class DeferredAutoConfigurationRaceTests
             using var configuratorStarted = new ManualResetEventSlim(false);
             using var releaseConfigurator = new ManualResetEventSlim(false);
 
-            GeneratorConfiguratorRegistry.RegisterDeferred(
-                "race::deferred-root-scope",
-                c =>
-                {
-                    if (!ReferenceEquals(c, container))
-                        return;
+            GeneratorConfiguratorRegistry.RegisterDeferred("race::deferred-root-scope", c =>
+            {
+                if (!ReferenceEquals(c, container))
+                    return;
 
-                    c.RegisterScoped<ISimpleService>(static _ => new SimpleService());
-                    configuratorStarted.Set();
-                    releaseConfigurator.Wait(TimeSpan.FromSeconds(10));
-                    c.RegisterScoped<ILevelOneService>(static _ => new LevelOneService());
-                }
-            );
+                c.RegisterScoped<ISimpleService>(static _ => new SimpleService());
+                configuratorStarted.Set();
+                releaseConfigurator.Wait(TimeSpan.FromSeconds(10));
+                c.RegisterScoped<ILevelOneService>(static _ => new LevelOneService());
+            });
 
             var failures = new ConcurrentBag<Exception>();
 

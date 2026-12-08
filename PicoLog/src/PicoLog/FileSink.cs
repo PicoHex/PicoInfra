@@ -29,8 +29,7 @@ public sealed class FileSink : ILogSink, IFlushableLogSink
         ).CreateValidatedCopy();
 
         _baseFilePath = Path.GetFullPath(_options.FilePath);
-        var directory =
-            Path.GetDirectoryName(_baseFilePath)
+        var directory = Path.GetDirectoryName(_baseFilePath)
             ?? throw new ArgumentException(
                 $"File path must not be a root directory: '{_options.FilePath}'",
                 nameof(options)

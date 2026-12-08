@@ -74,8 +74,7 @@ public sealed partial class PicoCfgBindGenerator
         if (!IsDiRegistrationMethodName(genericName.Identifier.ValueText))
             return false;
 
-        var receiverType =
-            semanticModel.GetTypeInfo(receiver).Type
+        var receiverType = semanticModel.GetTypeInfo(receiver).Type
             ?? semanticModel.GetTypeInfo(receiver).ConvertedType;
         if (!IsSupportedDiReceiverType(receiverType))
             return false;
@@ -136,8 +135,7 @@ public sealed partial class PicoCfgBindGenerator
         out ITypeSymbol typeSymbol
     )
     {
-        typeSymbol =
-            semanticModel.GetTypeInfo(syntax).Type
+        typeSymbol = semanticModel.GetTypeInfo(syntax).Type
             ?? semanticModel.GetTypeInfo(syntax).ConvertedType!;
         return typeSymbol is not null;
     }

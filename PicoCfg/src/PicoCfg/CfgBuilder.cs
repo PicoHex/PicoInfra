@@ -172,9 +172,8 @@ public sealed class CfgBuilder
 
     internal Func<IReadOnlyList<ICfgSnapshot>, ICfgSnapshot> CreateSnapshotComposer() =>
         providerSnapshots =>
-            CfgSnapshotComposer.CreateSnapshot(
-                providerSnapshots,
-                static (values, fingerprint) => new CfgSnapshot(values, fingerprint)
+            CfgSnapshotComposer.CreateSnapshot(providerSnapshots, static (values, fingerprint) =>
+                new CfgSnapshot(values, fingerprint)
             );
 
     private static async ValueTask DisposeProvidersAsync(IReadOnlyList<ICfgProvider> providers)

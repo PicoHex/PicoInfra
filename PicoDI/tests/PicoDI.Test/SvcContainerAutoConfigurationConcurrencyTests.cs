@@ -25,29 +25,25 @@ public class SvcContainerAutoConfigurationConcurrencyTests
 
             var innerConfigured = 0;
 
-            SvcContainerAutoConfiguration.RegisterConfigurator(
-                "concurrency::outer",
-                _ =>
-                {
-                    // Simulate a module initializer running on another thread
-                    // while this configurator executes: apply configuration to
-                    // a DIFFERENT container. Under the old implementation the
-                    // apply lock was held for the whole configurator run, so
-                    // the inner thread blocked forever and this wait timed out.
-                    var innerApply = Task.Run(() =>
-                        SvcContainerAutoConfiguration.TryApplyConfiguration(inner)
+            SvcContainerAutoConfiguration.RegisterConfigurator("concurrency::outer", _ =>
+            {
+                // Simulate a module initializer running on another thread
+                // while this configurator executes: apply configuration to
+                // a DIFFERENT container. Under the old implementation the
+                // apply lock was held for the whole configurator run, so
+                // the inner thread blocked forever and this wait timed out.
+                var innerApply = Task.Run(() =>
+                    SvcContainerAutoConfiguration.TryApplyConfiguration(inner)
+                );
+                var completed = innerApply.Wait(TimeSpan.FromSeconds(5));
+                if (!completed)
+                    throw new TimeoutException(
+                        "Applying configuration to another container deadlocked: "
+                            + "the apply lock is held while configurators run."
                     );
-                    var completed = innerApply.Wait(TimeSpan.FromSeconds(5));
-                    if (!completed)
-                        throw new TimeoutException(
-                            "Applying configuration to another container deadlocked: "
-                                + "the apply lock is held while configurators run."
-                        );
-                }
-            );
-            SvcContainerAutoConfiguration.RegisterConfigurator(
-                "concurrency::inner",
-                _ => innerConfigured++
+            });
+            SvcContainerAutoConfiguration.RegisterConfigurator("concurrency::inner", _ =>
+                innerConfigured++
             );
 
             SvcContainerAutoConfiguration.TryApplyConfiguration(outer);
@@ -76,9 +72,8 @@ public class SvcContainerAutoConfigurationConcurrencyTests
             await using var container = new SvcContainer(autoConfigureFromGenerator: false);
 
             var runCount = 0;
-            SvcContainerAutoConfiguration.RegisterConfigurator(
-                "concurrency::exactly-once",
-                _ => Interlocked.Increment(ref runCount)
+            SvcContainerAutoConfiguration.RegisterConfigurator("concurrency::exactly-once", _ =>
+                Interlocked.Increment(ref runCount)
             );
 
             var attempts = Enumerable
@@ -110,14 +105,11 @@ public class SvcContainerAutoConfigurationConcurrencyTests
             await using var container = new SvcContainer(autoConfigureFromGenerator: false);
 
             var attempts = 0;
-            SvcContainerAutoConfiguration.RegisterConfigurator(
-                "concurrency::throw-once",
-                _ =>
-                {
-                    if (Interlocked.Increment(ref attempts) == 1)
-                        throw new InvalidOperationException("first run fails");
-                }
-            );
+            SvcContainerAutoConfiguration.RegisterConfigurator("concurrency::throw-once", _ =>
+            {
+                if (Interlocked.Increment(ref attempts) == 1)
+                    throw new InvalidOperationException("first run fails");
+            });
 
             await Assert
                 .That(() => SvcContainerAutoConfiguration.TryApplyConfiguration(container))

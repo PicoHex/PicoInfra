@@ -45,28 +45,25 @@ public class AsyncAllocationTests : GeneratorTestBase
             }
             """;
 
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                Console.WriteLine("=== GENERATED OUTPUT ===");
-                Console.WriteLine(output);
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            Console.WriteLine("=== GENERATED OUTPUT ===");
+            Console.WriteLine(output);
 
-                // The generated code should NOT contain async InvokeTargetAsync
-                // It should use: `internal ValueTask InvokeTargetAsync() => new(_target.DoAsync());`
-                var asyncPattern = "async ValueTask InvokeTargetAsync";
-                var hasAsync = output.Contains(asyncPattern);
-                Console.WriteLine($"Contains '{asyncPattern}': {hasAsync}");
+            // The generated code should NOT contain async InvokeTargetAsync
+            // It should use: `internal ValueTask InvokeTargetAsync() => new(_target.DoAsync());`
+            var asyncPattern = "async ValueTask InvokeTargetAsync";
+            var hasAsync = output.Contains(asyncPattern);
+            Console.WriteLine($"Contains '{asyncPattern}': {hasAsync}");
 
-                // 🔴 RED ASSERT: This will FAIL with current code (which generates async/await).
-                await Assert.That(hasAsync).IsFalse();
+            // 🔴 RED ASSERT: This will FAIL with current code (which generates async/await).
+            await Assert.That(hasAsync).IsFalse();
 
-                // ✅ GREEN ASSERT: The generated code should use the new ValueTask wrapper
-                var newValueTaskPattern = "=> new(_target.DoAsync())";
-                await Assert.That(output.Contains(newValueTaskPattern)).IsTrue();
-            }
-        );
+            // ✅ GREEN ASSERT: The generated code should use the new ValueTask wrapper
+            var newValueTaskPattern = "=> new(_target.DoAsync())";
+            await Assert.That(output.Contains(newValueTaskPattern)).IsTrue();
+        });
     }
 
     [Test]
@@ -108,22 +105,19 @@ public class AsyncAllocationTests : GeneratorTestBase
             }
             """;
 
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                Console.WriteLine("=== GENERATED OUTPUT ===");
-                Console.WriteLine(output);
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            Console.WriteLine("=== GENERATED OUTPUT ===");
+            Console.WriteLine(output);
 
-                // Task<T> should wrap as new ValueTask<T>(_target.Method())
-                var newValueTaskPattern = "=> new(";
-                await Assert.That(output.Contains(newValueTaskPattern)).IsTrue();
+            // Task<T> should wrap as new ValueTask<T>(_target.Method())
+            var newValueTaskPattern = "=> new(";
+            await Assert.That(output.Contains(newValueTaskPattern)).IsTrue();
 
-                // Should NOT have async keyword
-                await Assert.That(output.Contains("async ")).IsFalse();
-            }
-        );
+            // Should NOT have async keyword
+            await Assert.That(output.Contains("async ")).IsFalse();
+        });
     }
 
     [Test]
@@ -165,16 +159,13 @@ public class AsyncAllocationTests : GeneratorTestBase
             }
             """;
 
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                // ValueTask should pass through directly (no new, no await, no async)
-                await Assert.That(output.Contains("=> _target.DoAsync()")).IsTrue();
-                await Assert.That(output.Contains("= new(")).IsFalse();
-                await Assert.That(output.Contains("async ")).IsFalse();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            // ValueTask should pass through directly (no new, no await, no async)
+            await Assert.That(output.Contains("=> _target.DoAsync()")).IsTrue();
+            await Assert.That(output.Contains("= new(")).IsFalse();
+            await Assert.That(output.Contains("async ")).IsFalse();
+        });
     }
 }

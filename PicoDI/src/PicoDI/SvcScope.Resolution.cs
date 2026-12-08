@@ -221,8 +221,7 @@ public sealed partial class SvcScope
     [MethodImpl(MethodImplOptions.NoInlining)]
     private object GetOrCreateSingletonSlow(Type serviceType, SvcRuntimeRegistration registration)
     {
-        var singletonState =
-            registration.SingletonState
+        var singletonState = registration.SingletonState
             ?? throw new PicoDiException(
                 $"No factory or instance registered for singleton service '{serviceType.FullName}'. "
                     + FormatSourceGenReminder(serviceType.FullName ?? serviceType.Name)
@@ -381,43 +380,40 @@ public sealed partial class SvcScope
         }
 
         var scope = this;
-        var lazy = instances.GetOrAdd(
-            registration,
-            _ => new Lazy<object>(
-                () =>
+        var lazy = instances.GetOrAdd(registration, _ => new Lazy<object>(
+            () =>
+            {
+                if (Volatile.Read(ref scope._disposed) != 0)
+                    throw new ObjectDisposedException(nameof(SvcScope));
+
+                object instance;
+                SvcConstructionGuard.Push(scope.Owner, scope, registration);
+                try
                 {
-                    if (Volatile.Read(ref scope._disposed) != 0)
-                        throw new ObjectDisposedException(nameof(SvcScope));
+                    instance =
+                        registration.Factory != null
+                            ? registration.Factory(scope)
+                            : throw new PicoDiException(
+                                $"No factory registered for scoped service '{registration.ServiceType.FullName}'. "
+                                    + FormatSourceGenReminder(
+                                        registration.ServiceType.FullName
+                                            ?? registration.ServiceType.Name
+                                    )
+                            );
+                }
+                finally
+                {
+                    // Always pops: the Lazy caches a factory failure, and the next resolve of a
+                    // *different* service must not inherit a stale "under construction" frame.
+                    SvcConstructionGuard.Pop();
+                }
 
-                    object instance;
-                    SvcConstructionGuard.Push(scope.Owner, scope, registration);
-                    try
-                    {
-                        instance =
-                            registration.Factory != null
-                                ? registration.Factory(scope)
-                                : throw new PicoDiException(
-                                    $"No factory registered for scoped service '{registration.ServiceType.FullName}'. "
-                                        + FormatSourceGenReminder(
-                                            registration.ServiceType.FullName
-                                                ?? registration.ServiceType.Name
-                                        )
-                                );
-                    }
-                    finally
-                    {
-                        // Always pops: the Lazy caches a factory failure, and the next resolve of a
-                        // *different* service must not inherit a stale "under construction" frame.
-                        SvcConstructionGuard.Pop();
-                    }
-
-                    var order = LazyInitializer.EnsureInitialized(ref scope._scopedCreationOrder);
-                    order.Enqueue((NextScopedCreationOrder(), instance));
-                    return instance;
-                },
-                LazyThreadSafetyMode.ExecutionAndPublication
-            )
-        );
+                var order = LazyInitializer.EnsureInitialized(ref scope._scopedCreationOrder);
+                order.Enqueue((NextScopedCreationOrder(), instance));
+                return instance;
+            },
+            LazyThreadSafetyMode.ExecutionAndPublication
+        ));
 
         object instance;
         try

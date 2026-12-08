@@ -490,8 +490,7 @@ public class ClassMemberEligibilityTests : GeneratorTestBase
 
     private static object CreateProxy(Assembly assembly)
     {
-        var proxyType =
-            assembly.GetType("PicoAop.Generated.Intercepted_Svc_CountingInterceptor")
+        var proxyType = assembly.GetType("PicoAop.Generated.Intercepted_Svc_CountingInterceptor")
             ?? throw new InvalidOperationException(
                 $"proxy type not found; generated: {string.Join(",", assembly.GetTypes().Select(t => t.FullName))}"
             );

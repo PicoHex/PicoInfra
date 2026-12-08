@@ -39,16 +39,13 @@ static class Registration
     }
 }
 ";
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                await Assert
-                    .That(output.Contains("Invocation_IMyService_GetValue_MyInterceptor"))
-                    .IsTrue();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            await Assert
+                .That(output.Contains("Invocation_IMyService_GetValue_MyInterceptor"))
+                .IsTrue();
+        });
     }
 
     [Test]

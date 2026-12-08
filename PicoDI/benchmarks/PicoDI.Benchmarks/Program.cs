@@ -231,11 +231,9 @@ public static class ContainerSetup
                 break;
             case ServiceComplexity.SingleDependency:
                 RegisterMs<ILogger>(services, lifetime, _ => new ConsoleLogger());
-                RegisterMs<IServiceWithDep>(
-                    services,
-                    lifetime,
-                    sp => new ServiceWithDep(sp.GetRequiredService<ILogger>())
-                );
+                RegisterMs<IServiceWithDep>(services, lifetime, sp => new ServiceWithDep(
+                    sp.GetRequiredService<ILogger>()
+                ));
                 break;
             case ServiceComplexity.MultipleDependencies:
                 RegisterMs<ILogger>(services, lifetime, _ => new ConsoleLogger());
@@ -251,26 +249,18 @@ public static class ContainerSetup
                 break;
             case ServiceComplexity.DeepChain:
                 RegisterMs<ILevel1>(services, lifetime, _ => new Level1());
-                RegisterMs<ILevel2>(
-                    services,
-                    lifetime,
-                    sp => new Level2(sp.GetRequiredService<ILevel1>())
-                );
-                RegisterMs<ILevel3>(
-                    services,
-                    lifetime,
-                    sp => new Level3(sp.GetRequiredService<ILevel2>())
-                );
-                RegisterMs<ILevel4>(
-                    services,
-                    lifetime,
-                    sp => new Level4(sp.GetRequiredService<ILevel3>())
-                );
-                RegisterMs<ILevel5>(
-                    services,
-                    lifetime,
-                    sp => new Level5(sp.GetRequiredService<ILevel4>())
-                );
+                RegisterMs<ILevel2>(services, lifetime, sp => new Level2(
+                    sp.GetRequiredService<ILevel1>()
+                ));
+                RegisterMs<ILevel3>(services, lifetime, sp => new Level3(
+                    sp.GetRequiredService<ILevel2>()
+                ));
+                RegisterMs<ILevel4>(services, lifetime, sp => new Level4(
+                    sp.GetRequiredService<ILevel3>()
+                ));
+                RegisterMs<ILevel5>(services, lifetime, sp => new Level5(
+                    sp.GetRequiredService<ILevel4>()
+                ));
                 break;
         }
 

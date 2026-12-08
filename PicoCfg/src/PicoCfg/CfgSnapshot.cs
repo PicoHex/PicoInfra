@@ -36,9 +36,8 @@ internal sealed class CfgSnapshot : ICfgSnapshot
         // Case-insensitive fallback so JSON camelCase / YAML / INI / TOML keys
         // match PascalCase C# property names during binding. Indexed after the
         // first miss so snapshots that never miss never pay the build cost.
-        var index = LazyInitializer.EnsureInitialized(
-            ref _caseInsensitiveIndex,
-            () => BuildCaseInsensitiveIndex(this)
+        var index = LazyInitializer.EnsureInitialized(ref _caseInsensitiveIndex, () =>
+            BuildCaseInsensitiveIndex(this)
         );
 
         if (index.TryGetValue(path, out value))

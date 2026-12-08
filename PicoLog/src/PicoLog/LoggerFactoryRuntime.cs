@@ -14,8 +14,7 @@ internal sealed class LoggerFactoryRuntime
 
         for (var index = 0; index < sinks.Length; index++)
         {
-            var sink =
-                sinks[index]
+            var sink = sinks[index]
                 ?? throw new ArgumentException($"Sink at index {index} is null.", nameof(sinks));
 
             Sinks[index] = sink switch

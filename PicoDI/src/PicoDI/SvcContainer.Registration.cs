@@ -17,8 +17,7 @@ public sealed partial class SvcContainer
                         + "Register all services before calling Build()."
                 );
 
-            var cache =
-                _registrationCache
+            var cache = _registrationCache
                 ?? throw new InvalidOperationException(
                     "Cannot register services after the container has been finalized. "
                         + "Register all services before calling Build()."
@@ -73,8 +72,7 @@ public sealed partial class SvcContainer
                 if (_frozenCache != null)
                     return;
 
-                var cache =
-                    _registrationCache
+                var cache = _registrationCache
                     ?? throw new InvalidOperationException(
                         "Cannot build after the container has been finalized. "
                             + "Register all services before calling Build()."

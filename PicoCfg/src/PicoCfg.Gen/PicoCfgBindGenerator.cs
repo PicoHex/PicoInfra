@@ -21,9 +21,8 @@ public sealed partial class PicoCfgBindGenerator : IIncrementalGenerator
             .Where(static call => call is not null)
             .Select(static (call, _) => call!);
 
-        context.RegisterSourceOutput(
-            calls.Collect(),
-            static (spc, collectedCalls) => Execute(spc, collectedCalls)
+        context.RegisterSourceOutput(calls.Collect(), static (spc, collectedCalls) =>
+            Execute(spc, collectedCalls)
         );
     }
 

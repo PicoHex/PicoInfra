@@ -917,8 +917,7 @@ public class GeneratorCompileTests : GeneratorTestBase
         string serviceName = "Svc"
     )
     {
-        var proxyType =
-            assembly.GetType("PicoAop.Generated." + proxyTypeName)
+        var proxyType = assembly.GetType("PicoAop.Generated." + proxyTypeName)
             ?? throw new InvalidOperationException(
                 $"type '{proxyTypeName}' not found; generated: {string.Join(",", assembly.GetTypes().Select(t => t.FullName))}"
             );

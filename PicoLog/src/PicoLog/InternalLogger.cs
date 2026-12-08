@@ -6,10 +6,10 @@ internal sealed class InternalLogger(
     CategoryPipeline pipeline
 ) : ILogger
 {
-    private readonly LoggerFactoryRuntime _runtime =
-        runtime ?? throw new ArgumentNullException(nameof(runtime));
-    private readonly CategoryPipeline _pipeline =
-        pipeline ?? throw new ArgumentNullException(nameof(pipeline));
+    private readonly LoggerFactoryRuntime _runtime = runtime
+        ?? throw new ArgumentNullException(nameof(runtime));
+    private readonly CategoryPipeline _pipeline = pipeline
+        ?? throw new ArgumentNullException(nameof(pipeline));
 
     public IDisposable BeginScope<TState>(TState state)
         where TState : notnull

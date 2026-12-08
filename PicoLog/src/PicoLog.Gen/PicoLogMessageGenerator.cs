@@ -75,15 +75,12 @@ public sealed class PicoLogMessageGenerator : IIncrementalGenerator
             }
         );
 
-        context.RegisterSourceOutput(
-            methodInfos.Collect(),
-            static (spc, methods) =>
-            {
-                if (methods.IsEmpty)
-                    return;
-                spc.AddSource("PicoLogMessage.g.cs", GenerateSource(methods));
-            }
-        );
+        context.RegisterSourceOutput(methodInfos.Collect(), static (spc, methods) =>
+        {
+            if (methods.IsEmpty)
+                return;
+            spc.AddSource("PicoLogMessage.g.cs", GenerateSource(methods));
+        });
     }
 
     private static bool HasLoggerFirstParam(ParameterSyntax? param)

@@ -40,8 +40,7 @@ public sealed class InterceptorExclusionTests
     [UnconditionalSuppressMessage("AOT", "IL3000", Justification = "Roslyn-based generator tests")]
     private static MetadataReference[] GetMetadataReferences()
     {
-        var trusted =
-            ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
+        var trusted = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
             ?? throw new InvalidOperationException("TRUSTED_PLATFORM_ASSEMBLIES not set");
         var refs = trusted
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)

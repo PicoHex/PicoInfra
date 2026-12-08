@@ -36,28 +36,25 @@ public class InterceptorNameConflictTests : GeneratorTestBase
                 }
             }
             """;
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                Console.WriteLine("=== GENERATED OUTPUT ===");
-                Console.WriteLine(output);
-                // The generated code should include namespace disambiguation.
-                // Look for wrapper methods — they should have different names
-                // (containing the namespace), not identical names.
-                // Count wrapper method definitions for the conflicting type names
-                var wrapCount = CountOccurrences(output, "Wrap_");
-                // Each service + interceptor combo should have exactly one wrapper
-                // If there's a collision, there would be duplicates or errors
-                var lines = output.Split('\n');
-                var wrapLines = lines.Where(l => l.Contains("Wrap_")).ToList();
-                // We should have 2 wrapper methods (one per service+interceptor combo)
-                await Assert.That(wrapLines.Count).IsEqualTo(2);
-                // Each wrapper should have a unique name
-                await Assert.That(wrapLines[0]).IsNotEqualTo(wrapLines[1]);
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            Console.WriteLine("=== GENERATED OUTPUT ===");
+            Console.WriteLine(output);
+            // The generated code should include namespace disambiguation.
+            // Look for wrapper methods — they should have different names
+            // (containing the namespace), not identical names.
+            // Count wrapper method definitions for the conflicting type names
+            var wrapCount = CountOccurrences(output, "Wrap_");
+            // Each service + interceptor combo should have exactly one wrapper
+            // If there's a collision, there would be duplicates or errors
+            var lines = output.Split('\n');
+            var wrapLines = lines.Where(l => l.Contains("Wrap_")).ToList();
+            // We should have 2 wrapper methods (one per service+interceptor combo)
+            await Assert.That(wrapLines.Count).IsEqualTo(2);
+            // Each wrapper should have a unique name
+            await Assert.That(wrapLines[0]).IsNotEqualTo(wrapLines[1]);
+        });
     }
 
     [Test]
@@ -84,23 +81,20 @@ public class InterceptorNameConflictTests : GeneratorTestBase
                 }
             }
             """;
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                Console.WriteLine("=== GENERATED OUTPUT ===");
-                Console.WriteLine(output);
-                // Should have both interceptors in the output
-                await Assert.That(output.Contains("Int1")).IsTrue();
-                await Assert.That(output.Contains("Int2")).IsTrue();
-                // No duplicate identifiers
-                var lines = output.Split('\n');
-                var structLines = lines.Where(l => l.TrimStart().StartsWith("struct ")).ToList();
-                var uniqueStructs = structLines.Select(l => l.Trim()).Distinct().Count();
-                await Assert.That(uniqueStructs).IsEqualTo(structLines.Count);
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            Console.WriteLine("=== GENERATED OUTPUT ===");
+            Console.WriteLine(output);
+            // Should have both interceptors in the output
+            await Assert.That(output.Contains("Int1")).IsTrue();
+            await Assert.That(output.Contains("Int2")).IsTrue();
+            // No duplicate identifiers
+            var lines = output.Split('\n');
+            var structLines = lines.Where(l => l.TrimStart().StartsWith("struct ")).ToList();
+            var uniqueStructs = structLines.Select(l => l.Trim()).Distinct().Count();
+            await Assert.That(uniqueStructs).IsEqualTo(structLines.Count);
+        });
     }
 
     private static int CountOccurrences(string text, string pattern)

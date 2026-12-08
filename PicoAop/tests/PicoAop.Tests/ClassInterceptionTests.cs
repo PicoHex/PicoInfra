@@ -31,17 +31,14 @@ public class ClassInterceptionTests : GeneratorTestBase
                 }
             }
             """;
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                Console.WriteLine("=== GENERATED OUTPUT ===");
-                Console.WriteLine(output);
-                // The generated proxy should have "public override" for the virtual method
-                await Assert.That(output.Contains("public override int GetValue(")).IsTrue();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            Console.WriteLine("=== GENERATED OUTPUT ===");
+            Console.WriteLine(output);
+            // The generated proxy should have "public override" for the virtual method
+            await Assert.That(output.Contains("public override int GetValue(")).IsTrue();
+        });
     }
 
     [Test]
@@ -75,17 +72,14 @@ public class ClassInterceptionTests : GeneratorTestBase
                 }
             }
             """;
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                Console.WriteLine("=== GENERATED OUTPUT ===");
-                Console.WriteLine(output);
-                // Interface should keep "public" (no "override")
-                await Assert.That(output.Contains("public override")).IsFalse();
-                await Assert.That(output.Contains("public int GetValue(")).IsTrue();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            Console.WriteLine("=== GENERATED OUTPUT ===");
+            Console.WriteLine(output);
+            // Interface should keep "public" (no "override")
+            await Assert.That(output.Contains("public override")).IsFalse();
+            await Assert.That(output.Contains("public int GetValue(")).IsTrue();
+        });
     }
 }

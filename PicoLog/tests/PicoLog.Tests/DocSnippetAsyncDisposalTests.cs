@@ -774,8 +774,7 @@ public sealed class DocSnippetAsyncDisposalTests
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
 
-        using var process =
-            Process.Start(startInfo)
+        using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("git could not be started.");
 
         // Output is one path per tracked Markdown file — far below the pipe buffer — so reading

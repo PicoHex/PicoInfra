@@ -935,9 +935,8 @@ public sealed class SvcContainerExtensionsTests
         var fallbackSink = new RecordingSink();
 
         container.Register(
-            SvcDescriptor.Create(
-                typeof(ILogSink),
-                _ => throw new InvalidOperationException("sink activation failed")
+            SvcDescriptor.Create(typeof(ILogSink), _ =>
+                throw new InvalidOperationException("sink activation failed")
             )
         );
 

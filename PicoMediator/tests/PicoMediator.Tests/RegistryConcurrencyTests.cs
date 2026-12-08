@@ -50,16 +50,13 @@ public class RegistryConcurrencyTests
 
         // TUnit runs test classes in parallel: the persisted configurator would
         // block OTHER tests' AddPicoMediator too — gate it by container identity.
-        MediatorAutoSubscriptionRegistry.Register(
-            "test::slow-configurator",
-            c =>
-            {
-                if (!ReferenceEquals(c, container))
-                    return;
-                SlowConfiguratorStarted.Set();
-                SlowConfiguratorRelease.Wait(TimeSpan.FromSeconds(30));
-            }
-        );
+        MediatorAutoSubscriptionRegistry.Register("test::slow-configurator", c =>
+        {
+            if (!ReferenceEquals(c, container))
+                return;
+            SlowConfiguratorStarted.Set();
+            SlowConfiguratorRelease.Wait(TimeSpan.FromSeconds(30));
+        });
 
         var applyTask = Task.Run(() =>
             MediatorAutoSubscriptionRegistry.TryApplyConfiguration(container)
@@ -93,23 +90,18 @@ public class RegistryConcurrencyTests
         // Simulates a module initializer running while a configurator executes
         // (the .cctor -> Register path from the deadlock) — must not throw
         // (Lock re-entrancy) and the replacement must apply to fresh containers.
-        MediatorAutoSubscriptionRegistry.Register(
-            "test::inner-configurator",
-            c =>
-            {
-                MediatorAutoSubscriptionRegistry.Register(
-                    "test::inner-replacement",
-                    c2 =>
-                        c2.Register(
-                            SvcDescriptor.Create(
-                                typeof(ISubscriber<ProbeEvent>),
-                                static _ => new NoopSubscriber(),
-                                SvcLifetime.Transient
-                            )
-                        )
-                );
-            }
-        );
+        MediatorAutoSubscriptionRegistry.Register("test::inner-configurator", c =>
+        {
+            MediatorAutoSubscriptionRegistry.Register("test::inner-replacement", c2 =>
+                c2.Register(
+                    SvcDescriptor.Create(
+                        typeof(ISubscriber<ProbeEvent>),
+                        static _ => new NoopSubscriber(),
+                        SvcLifetime.Transient
+                    )
+                )
+            );
+        });
 
         var fresh = new SvcContainer(autoConfigureFromGenerator: false);
         fresh.AddPicoMediator();
@@ -135,14 +127,11 @@ public class RegistryConcurrencyTests
         // and the persisted configurator would also run for other tests'
         // AddPicoMediator calls.
         var mine = new HashSet<SvcContainer>(containers);
-        MediatorAutoSubscriptionRegistry.Register(
-            "test::counting-configurator",
-            c =>
-            {
-                if (mine.Contains(c))
-                    Interlocked.Increment(ref counter.Value);
-            }
-        );
+        MediatorAutoSubscriptionRegistry.Register("test::counting-configurator", c =>
+        {
+            if (mine.Contains(c))
+                Interlocked.Increment(ref counter.Value);
+        });
 
         var tasks = new List<Task>();
         foreach (var c in containers)
@@ -169,16 +158,13 @@ public class RegistryConcurrencyTests
 
         // Gate by container identity: other parallel test classes also trigger
         // this persisted configurator via their AddPicoMediator calls.
-        MediatorAutoSubscriptionRegistry.Register(
-            "test::flaky-configurator",
-            c =>
-            {
-                if (!ReferenceEquals(c, container))
-                    return;
-                if (Interlocked.Increment(ref counter.Value) is 1)
-                    throw new InvalidOperationException("boom");
-            }
-        );
+        MediatorAutoSubscriptionRegistry.Register("test::flaky-configurator", c =>
+        {
+            if (!ReferenceEquals(c, container))
+                return;
+            if (Interlocked.Increment(ref counter.Value) is 1)
+                throw new InvalidOperationException("boom");
+        });
 
         await Assert.ThrowsAsync(async () =>
             MediatorAutoSubscriptionRegistry.TryApplyConfiguration(container)

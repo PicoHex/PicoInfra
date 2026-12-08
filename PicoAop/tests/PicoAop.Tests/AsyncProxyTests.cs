@@ -40,17 +40,14 @@ static class Reg
     }
 }
 ";
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                await Assert.That(output.Contains("IInvocation<int>")).IsTrue();
-                await Assert
-                    .That(output.Contains("InvokeTargetAsync() => _target.GetAsync()"))
-                    .IsTrue();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            await Assert.That(output.Contains("IInvocation<int>")).IsTrue();
+            await Assert
+                .That(output.Contains("InvokeTargetAsync() => _target.GetAsync()"))
+                .IsTrue();
+        });
     }
 
     [Test]
@@ -91,13 +88,10 @@ static class Reg
     }
 }
 ";
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                await Assert.That(output.Contains(".AsTask()")).IsTrue();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            await Assert.That(output.Contains(".AsTask()")).IsTrue();
+        });
     }
 }

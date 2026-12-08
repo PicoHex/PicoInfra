@@ -33,20 +33,17 @@ public class WithoutInterceptorTests : GeneratorTestBase
             }
             """;
 
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                // Only IntB survives — the proxy must hold exactly one
-                // interceptor field and the wrapper must take exactly one
-                // interceptor parameter.
-                await Assert.That(output.Contains("_i0;")).IsTrue();
-                await Assert.That(output.Contains("_i1;")).IsFalse();
-                await Assert.That(output.Contains("IntA")).IsFalse();
-                await Assert.That(output.Contains("IntB")).IsTrue();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            // Only IntB survives — the proxy must hold exactly one
+            // interceptor field and the wrapper must take exactly one
+            // interceptor parameter.
+            await Assert.That(output.Contains("_i0;")).IsTrue();
+            await Assert.That(output.Contains("_i1;")).IsFalse();
+            await Assert.That(output.Contains("IntA")).IsFalse();
+            await Assert.That(output.Contains("IntB")).IsTrue();
+        });
     }
 
     [Test]
@@ -76,15 +73,12 @@ public class WithoutInterceptorTests : GeneratorTestBase
             }
             """;
 
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                await Assert.That(output.Contains("Intercepted_")).IsFalse();
-                await Assert.That(output.Contains("Wrap_")).IsFalse();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            await Assert.That(output.Contains("Intercepted_")).IsFalse();
+            await Assert.That(output.Contains("Wrap_")).IsFalse();
+        });
     }
 
     [Test]
@@ -114,14 +108,11 @@ public class WithoutInterceptorTests : GeneratorTestBase
             }
             """;
 
-        await RunGenerator(
-            source,
-            async result =>
-            {
-                var output = GetGeneratedOutput(result);
-                await Assert.That(output.Contains("Intercepted_")).IsFalse();
-                await Assert.That(output.Contains("Wrap_")).IsFalse();
-            }
-        );
+        await RunGenerator(source, async result =>
+        {
+            var output = GetGeneratedOutput(result);
+            await Assert.That(output.Contains("Intercepted_")).IsFalse();
+            await Assert.That(output.Contains("Wrap_")).IsFalse();
+        });
     }
 }

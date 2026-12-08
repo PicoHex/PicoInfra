@@ -94,10 +94,7 @@ internal sealed class CfgFlatKeyMap(string format, string? documentName)
             }
 
             // The same mapping, written twice: last wins, and the position follows the winner.
-            _entries[key] = existing with
-            {
-                Line = line,
-            };
+            _entries[key] = existing with { Line = line };
         }
         else
         {

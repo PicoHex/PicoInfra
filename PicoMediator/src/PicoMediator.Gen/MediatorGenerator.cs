@@ -14,16 +14,14 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             .Where(static x => x.Length > 0)
             .SelectMany(static (x, _) => x);
 
-        context.RegisterSourceOutput(
-            handlerDeclarations.Collect(),
-            static (spc, handlers) => GenerateDispatch(spc, handlers)
+        context.RegisterSourceOutput(handlerDeclarations.Collect(), static (spc, handlers) =>
+            GenerateDispatch(spc, handlers)
         );
 
         var combined = context.CompilationProvider.Combine(handlerDeclarations.Collect());
 
-        context.RegisterSourceOutput(
-            combined,
-            static (spc, pair) => GenerateRegistrations(spc, pair.Left, pair.Right)
+        context.RegisterSourceOutput(combined, static (spc, pair) =>
+            GenerateRegistrations(spc, pair.Left, pair.Right)
         );
 
         var eventDeclarations = context
@@ -37,9 +35,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         var combinedEvents = context.CompilationProvider.Combine(eventDeclarations.Collect());
 
-        context.RegisterSourceOutput(
-            combinedEvents,
-            static (spc, pair) => GenerateEventDispatchers(spc, pair.Left, pair.Right)
+        context.RegisterSourceOutput(combinedEvents, static (spc, pair) =>
+            GenerateEventDispatchers(spc, pair.Left, pair.Right)
         );
 
         var callSites = context

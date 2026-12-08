@@ -28,11 +28,12 @@ public class OpenGenericTests
     {
         var syntaxTree = CSharpSyntaxTree.ParseText(source);
 
-        PortableExecutableReference[] trustedPlatformAssemblies =
-            ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-                ?.Split(Path.PathSeparator)
-                .Select(path => MetadataReference.CreateFromFile(path))
-                .ToArray()
+        PortableExecutableReference[] trustedPlatformAssemblies = (
+            (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")
+        )
+            ?.Split(Path.PathSeparator)
+            .Select(path => MetadataReference.CreateFromFile(path))
+            .ToArray()
             ?? [];
 
         var references = new List<PortableExecutableReference>(trustedPlatformAssemblies);

@@ -514,12 +514,10 @@ public class ErrorHandlingTests
     {
         await using var container = new SvcContainer(autoConfigureFromGenerator: false);
 
-        SvcContainerAutoConfiguration.RegisterConfigurator(
-            "task3-state-only-mark",
-            static c =>
-                c.RegisterSingleton<IStateOnlyGeneratedConfigurationProbe>(
-                    _ => new StateOnlyGeneratedConfigurationProbe("configured")
-                )
+        SvcContainerAutoConfiguration.RegisterConfigurator("task3-state-only-mark", static c =>
+            c.RegisterSingleton<IStateOnlyGeneratedConfigurationProbe>(
+                _ => new StateOnlyGeneratedConfigurationProbe("configured")
+            )
         );
 
         SvcContainerAutoConfiguration.MarkGeneratedConfigurationApplied(container);
