@@ -6,7 +6,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <!-- Generated sources are off by default: an unconditional true made every build and CI
+         run write them to disk and the IDE index them. Opt in for local debugging with
+         -p:EmitGeneratedSources=true. -->
+    <EmitCompilerGeneratedFiles Condition="'$(EmitGeneratedSources)' == 'true'"
+      >true</EmitCompilerGeneratedFiles>
     <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)/Generated</CompilerGeneratedFilesOutputPath>
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
   </PropertyGroup>
