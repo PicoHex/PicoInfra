@@ -15,10 +15,10 @@ public sealed class InterceptorLifetimeTests
         foreach (
             var rel in new[]
             {
-                "PicoAop/src/PicoAop.Abs/bin/Debug/net10.0/PicoAop.Abs.dll",
-                "PicoAop/src/PicoAop.Abs/bin/Release/net10.0/PicoAop.Abs.dll",
-                "PicoAop/src/PicoAop.DI/bin/Debug/net10.0/PicoAop.Abs.dll",
-                "PicoAop/src/PicoAop.DI/bin/Release/net10.0/PicoAop.Abs.dll",
+                "PicoAop/src/PicoAop.Abs/bin/Debug/net11.0/PicoAop.Abs.dll",
+                "PicoAop/src/PicoAop.Abs/bin/Release/net11.0/PicoAop.Abs.dll",
+                "PicoAop/src/PicoAop.DI/bin/Debug/net11.0/PicoAop.Abs.dll",
+                "PicoAop/src/PicoAop.DI/bin/Release/net11.0/PicoAop.Abs.dll",
             }
         )
         {

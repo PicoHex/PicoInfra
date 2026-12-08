@@ -501,7 +501,7 @@ var mediator = scope.GetService<IMediator>();
   - `minimal` — `PublishAot=true`, `TrimMode=full` (default for tests)
   - `aggressive` — adds `StackTraceSupport=false` + `UseSystemResourceKeys=true` (samples & benchmarks)
   - The classic `Ilc*` MSBuild properties (`IlcDisableReflection`, `IlcOptimizationPreference`, …) were removed in .NET 10 SDK (≥ 10.0.400) and are silently ignored — the tiers use the supported replacements above
-- **`netstandard2.0`** — Explicitly blocked from AOT; sources target `net10.0` (runtime + Abs) and `netstandard2.0` (source generators only — Roslyn loader compatibility)
+- **`netstandard2.0`** — Explicitly blocked from AOT; sources target `net11.0` (runtime + Abs, single-targeted — no other TFM) and `netstandard2.0` (source generators only — Roslyn loader compatibility)
 
 ---
 
@@ -524,7 +524,7 @@ var mediator = scope.GetService<IMediator>();
 Benchmark suites live under `*/benchmarks/` (PicoDI, PicoCfg, PicoLog, PicoAop, PicoMediator — PicoSchedule has none yet). They compare against `Microsoft.Extensions.*` baselines where applicable:
 
 ```shell
-dotnet run -c Release --project PicoDI/benchmarks/PicoDI.Benchmarks -f net10.0
+dotnet run -c Release --project PicoDI/benchmarks/PicoDI.Benchmarks -f net11.0
 # the same pattern for the other modules (PicoLog also accepts `-- main` / `-- wait`)
 ```
 

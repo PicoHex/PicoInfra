@@ -37,7 +37,7 @@ set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tool_project="$root/scripts/api-surface/ApiSurface.csproj"
-tool_dll="$root/scripts/api-surface/bin/Release/net10.0/picohex-api-surface.dll"
+tool_dll="$root/scripts/api-surface/bin/Release/net11.0/picohex-api-surface.dll"
 baseline_dir="$root/api"
 solution="$root/PicoInfra.slnx"
 diff_line_cap=40
@@ -156,7 +156,7 @@ cmd_report() {
     local tag
     tag="$(last_tag)"
 
-    say "=== building the surface extractor (net10.0, zero PackageReference) ==="
+    say "=== building the surface extractor (net11.0, zero PackageReference) ==="
     if ! dotnet build "$tool_project" -c Release -v quiet --nologo; then
         err "the api-surface tool does not build: the surface cannot be extracted"
         return 1

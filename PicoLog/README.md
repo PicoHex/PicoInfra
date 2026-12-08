@@ -56,7 +56,7 @@ need the absolute lowest single-message latency. If you're logging at 1M msg/s,
 the per-message overhead dominates. If you're logging at 1K msg/s with flush
 semantics, PicoLog's guarantees matter more.
 
-For direct throughput comparisons across all scenarios, see [benchmark results](benchmarks/PicoLog.Benchmarks/bin/Release/net10.0/benchmark-results.md).
+For direct throughput comparisons across all scenarios, see [benchmark results](benchmarks/PicoLog.Benchmarks/bin/Release/net11.0/benchmark-results.md).
 
 ---
 
@@ -475,11 +475,11 @@ serializer, is still enforced by `AssemblySurfaceTests.PicoLog_ReferencesNoSeria
 
 | Package | TFM | Description |
 |---|---|---|
-| **PicoLog** | net10.0 | Logging runtime: `LoggerFactory`, console + file sinks, formatters |
-| **PicoLog.Abs** | net10.0 | `ILogger`, `ILogSink`, `LogLevel`, `LogEntry`, `EventId` |
+| **PicoLog** | net11.0 | Logging runtime: `LoggerFactory`, console + file sinks, formatters |
+| **PicoLog.Abs** | net11.0 | `ILogger`, `ILogSink`, `LogLevel`, `LogEntry`, `EventId` |
 | **PicoLog.Gen** | netstandard2.0 | `[PicoLogMessage]` source generator (embedded in `PicoLog.Abs`; not a standalone package) |
-| **PicoLog.DI** | net10.0 | DI integration (`AddPicoLog`, `WriteTo`, `ReadFrom`) |
-| **PicoLog.Json** | net10.0 | The JSON sinks: `JsonLogSink` (NDJSON file) and `SeqSink` (batched Seq HTTP), both written with the PicoJetson `JsonWriter` |
+| **PicoLog.DI** | net11.0 | DI integration (`AddPicoLog`, `WriteTo`, `ReadFrom`) |
+| **PicoLog.Json** | net11.0 | The JSON sinks: `JsonLogSink` (NDJSON file) and `SeqSink` (batched Seq HTTP), both written with the PicoJetson `JsonWriter` |
 
 **Package move.** `SeqSink` moved from `PicoLog` to `PicoLog.Json` — same type, same
 `namespace PicoLog`, so a **source** build needs one line: `dotnet add package PicoLog.Json`.

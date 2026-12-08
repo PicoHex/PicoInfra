@@ -88,9 +88,9 @@ does not validate versions.
 
 | Package | TFM | Description |
 |---|---|---|
-| **PicoSchedule** | net10.0 | The whole module: `Scheduler`, `SchedulerOptions`, `ScheduleJobOptions`, `ITriggerSink`, `CronPattern`, `GraceMode`, `JobSnapshot`, `ScheduleLogEntry`, `ITimeProvider`, `SystemClock`. Zero `PackageReference` by design, `IsAotCompatible` + `IsTrimmable`. |
+| **PicoSchedule** | net11.0 | The whole module: `Scheduler`, `SchedulerOptions`, `ScheduleJobOptions`, `ITriggerSink`, `CronPattern`, `GraceMode`, `JobSnapshot`, `ScheduleLogEntry`, `ITimeProvider`, `SystemClock`. Zero `PackageReference` by design, `IsAotCompatible` + `IsTrimmable`. |
 
-One package at `net10.0`: `PicoSchedule/src/PicoSchedule/PicoSchedule.csproj` is the only project
+One package at `net11.0`: `PicoSchedule/src/PicoSchedule/PicoSchedule.csproj` is the only project
 under `PicoSchedule/src/`, and it is the only one with `IsPackable=true`. The module has no
 embedded source generator — there is no `PicoSchedule.Gen` — so, unlike `PicoAop` / `PicoCfg` /
 `PicoDI` / `PicoLog` / `PicoMediator`, this table has no `.Gen` row to mark as embedded.

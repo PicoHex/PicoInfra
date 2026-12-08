@@ -2,9 +2,9 @@
 
 Compile-time command/event dispatch for PicoDI. Zero reflection, AOT-first.
 
-> **Requirements: .NET 10+** — the `PicoMediator` runtime and ALL generated code
-> (dispatch switches, handler registrations, base-type bridges) require net10.0+
-> consumers. `PicoMediator.Abs` targets net10.0; only the `PicoMediator.Gen`
+> **Requirements: .NET 11+** — the `PicoMediator` runtime and ALL generated code
+> (dispatch switches, handler registrations, base-type bridges) require net11.0+
+> consumers. `PicoMediator.Abs` targets net11.0; only the `PicoMediator.Gen`
 > analyzer stays on netstandard2.0 (Roslyn loader compatibility) and it ships
 > embedded in `PicoMediator.Abs`.
 

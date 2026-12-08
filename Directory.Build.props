@@ -44,7 +44,7 @@
     RuntimeIdentifiers "so assets needed to publish will be restored".
     RuntimeIdentifiers feeds the restore graph, so the machine's RID leaks into
     everything restore writes, including packages.lock.json, which gains a
-    "net10.0/<rid>" section that is invalid on any other OS/arch. CI is a
+    "net11.0/<rid>" section that is invalid on any other OS/arch. CI is a
     win/linux/macos/arm matrix, so a lock file written on Windows would fail
     locked-mode restore on every other leg.
 
@@ -80,7 +80,7 @@
 
   <!-- ⚠️ netstandard2.0 must NEVER AOT — this block MUST come after the AOT level blocks.
        Only source generators (PicoXxx.Gen) remain on netstandard2.0 (Roslyn loader
-       compatibility); all Abs packages moved to net10.0 and follow the library AOT
+       compatibility); all Abs packages moved to net11.0 and follow the library AOT
        policy above. -->
   <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETStandard'">
     <PublishAot>false</PublishAot>
@@ -128,7 +128,7 @@
        project ("which exact versions this restore resolved").
        Where it lives: on disk, not in the repository. The file is gitignored, so
        `dotnet publish` adding RID-specific entries (Microsoft.DotNet.ILCompiler)
-       can no longer dirty the tree on a release, and a "net10.0/<rid>" section
+       can no longer dirty the tree on a release, and a "net11.0/<rid>" section
        can no longer reach a review at all.
        How to answer "which versions did that build use": the `resolved-versions`
        artifact .github/workflows/ci.yml uploads (one per leg), not a file in git.
