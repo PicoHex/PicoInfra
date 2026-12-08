@@ -5,7 +5,11 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <!-- Generated sources are off by default: an unconditional true made every build and CI
+         run write them to disk and the IDE index them. Opt in for local debugging with
+         -p:EmitGeneratedSources=true. -->
+    <EmitCompilerGeneratedFiles Condition="'$(EmitGeneratedSources)' == 'true'"
+      >true</EmitCompilerGeneratedFiles>
     <AotOptimizationLevel>aggressive</AotOptimizationLevel>
   </PropertyGroup>
 
