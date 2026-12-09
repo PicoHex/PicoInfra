@@ -94,6 +94,20 @@ jobs:
           dotnet test --project PicoMediator/tests/PicoMediator.Tests/PicoMediator.Tests.csproj --configuration Release
           dotnet test --project PicoSchedule/tests/PicoSchedule.Tests/PicoSchedule.Tests.csproj --configuration Release
 
+      # The release gate must be at least as strong as CI, and until 2026.11.6 it was not: this job
+      # ran the test suite but no AOT publish, so 2026.11.5 shipped carrying IL3050 while this step
+      # was green. Raising the gate here rather than trusting CI is the point - a tag can be pushed
+      # while `main`'s CI is red, and release.yml is the only thing standing between the tree and
+      # nuget.org.
+      #
+      # Cheap by choice: one RID and one small executable. It exists to answer "does the analyser
+      # still see this code as AOT-clean", not to cover every platform - CI already does that.
+      - name: AOT publish validation (release gate)
+        shell: bash
+        run: |
+          dotnet publish PicoDI/tests/PicoDI.AotVerify/PicoDI.AotVerify.csproj -c Release -r linux-x64 --self-contained
+          ./PicoDI/tests/PicoDI.AotVerify/bin/Release/net11.0/linux-x64/publish/PicoDI.AotVerify
+
       - name: Pack all packages
         shell: bash
         run: |
