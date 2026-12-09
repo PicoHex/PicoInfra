@@ -12,8 +12,9 @@ by grep, and because "what 2026.13.x did differently" is the question a bisect a
 
 ## Two defects you may already be exposed to
 
-Both were **silent** — no exception, no diagnostic, a value simply was not there. If this repo serialises
-either shape, the data is being lost on the current pin.
+Both were **silent** — no exception, no diagnostic, a value simply was not there. Both are fixed on the
+current pin, so nothing here is being lost *now*; the risk that remains is in data already written while an
+affected version was in use.
 
 1. **An `object?` member never reached the wire** (`2026.14.0`). JSON threw
    `Cannot close object: property name was written with no value`; MessagePack and INI returned `null` on
@@ -48,9 +49,11 @@ the standard rather than against us.
 - **`RegisterCustom<T>` for TOML, YAML and INI** (`2026.17.0`, nine new public members). JSON and MessagePack
   had it all along; the other three had only `Register`. Each format now consults the registry in the
   **member**, **element** and **dictionary-value** positions.
-- **One target framework** (`2026.14.2`): upstream grew a `net11.0` asset. This repo consumes `net11.0` and
-  targets it alone — every PicoInfra project is single-targeted `net11.0`, so nothing is left on an older
-  asset and behaviour everywhere is `net11.0` behaviour.
+- **One target framework, and as of `2026.18.0` strictly one**: upstream removed its `net10.0` asset, so the
+  packages ship `lib/net11.0/` alone and a `net10.0` project gets `NU1202`. This repo had already
+  single-targeted its 20 shipped packages to `net11.0`, so the removal cost nothing here. The five source
+  generators stay `netstandard2.0` — they are analyzers, and an analyzer has to stay loadable by every SDK
+  (that is a loader constraint, not a framework you can target).
 
 ## This machine's NuGet path, and the one failure it fakes
 
@@ -136,10 +139,11 @@ read at the wrong place":
 | files under `-p:CompilerGeneratedFilesOutputPath` | a global `-p:` reaches project references, so a dependency's output lands in the same directory — the file is real and generated, just not by the project you assumed (PicoActor) |
 | a lock file pinned to the old graph | `--force --no-cache` re-evaluates inputs and leaves lock files alone, so the failure reads as a missing package |
 
-**A gate that cannot fail is not a gate.** The AOT gate here published a class library for a year —
-libraries have no entry point, so ILC analysed nothing and the step was green through a released `IL3050`
-regression. It now publishes `PicoDI.AotVerify`, an executable, and the suppression that silences the
-warning is checked by removing it: 3 `IL3050` without, 0 with.
+**A gate that cannot fail is not a gate.** The AOT gate here published a class library from `e633e60`
+(2026-05-11) until `2026.11.6` — seven months — and a library has no entry point, so ILC analysed nothing
+and the step was green through a released `IL3050` regression. It now publishes `PicoDI.AotVerify`, an
+executable, and the suppression that silences the warning is checked by removing it: 3 `IL3050` without,
+0 with.
 
 ## What to do
 
@@ -154,5 +158,6 @@ warning is checked by removing it: 3 `IL3050` without, 0 with.
 4. **After bumping, re-serialise anything that went through the two defects above** — a document written by
    `2026.13.*` that carried a polymorphic member is missing the discriminator for good.
 
-*Written by PicoSerDe when it reached `2026.17.0`. Kept as a file rather than a message because this repo has
-no `AGENTS.md` for an agent to pick up, and because the two defects are worth finding later by grep.*
+*Written by PicoSerDe when it reached `2026.17.0`, as a handoff message; adopted as this repository's
+`AGENTS.md` and kept up to date since (the current pin is the header's). It sat untracked for two bumps before
+that, which is why the pin it names went stale — a file nobody commits is a file nobody greps.*
