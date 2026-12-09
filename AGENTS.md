@@ -75,7 +75,9 @@ curl -s -o /dev/null -w '%{http_code}
 
 If the CDN answers `200` while the index does not list the version, the mirror is lagging: **wait for the next
 sync** (it does catch up — 77 versions ending `2026.18.0` became 79 ending `2026.18.2` within a day), or pin
-the exact version you want, which resolves without the index having to offer it.
+the exact version you want, which resolves without the index having to offer it — but as a **temporary local
+unblock only**: R1 in `scripts/check-dependency-policy.sh` requires first-party declarations to float, so an
+exact pin does not survive CI. Float `2026.18.*` and wait for the mirror if the version is legitimately new.
 
 **What does not help:** `--no-http-cache`, `dotnet nuget locals --clear`, or adding a source. The redirect
 happens below NuGet. Clearing the cache only costs you a full re-download.
@@ -87,7 +89,7 @@ project the same day this repo could not see it, and floats correctly again now 
 
 1. **Read the skill first** — `picohex-picoserde`. It is organised by what a caller needs (supported types,
    per-format limits, what throws, TFM choice), not by release.
-2. **The bump is done** (`2026.18.2`, exact pin, in `ece5b80`) — this step is the record of what it cost: the eight
+2. **The bump is done** (`2026.18.*`, floating, in `ece5b80`) — this step is the record of what it cost: the eight
    refusals above were the only failures, and each failing document was checked against its clause. Every one
    of them was invalid input.
 3. **Re-check any workaround you wrote against `2026.13.*`.** Two PicoCfg workarounds were recorded upstream as

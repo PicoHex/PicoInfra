@@ -45,11 +45,11 @@
     <PackageVersion Include="PicoCfg.Yaml" Version="$(Version)" />
     <PackageVersion Include="PicoLog.DI" Version="$(Version)" />
     <PackageVersion Include="PicoLog.Json" Version="$(Version)" />
-    <PackageVersion Include="PicoSerDe.Core" Version="2026.18.2" />
-    <PackageVersion Include="PicoJetson" Version="2026.18.2" />
-    <PackageVersion Include="PicoYaml" Version="2026.18.2" />
-    <PackageVersion Include="PicoIni" Version="2026.18.2" />
-    <PackageVersion Include="PicoToml" Version="2026.18.2" />
+    <PackageVersion Include="PicoSerDe.Core" Version="2026.18.*" />
+    <PackageVersion Include="PicoJetson" Version="2026.18.*" />
+    <PackageVersion Include="PicoYaml" Version="2026.18.*" />
+    <PackageVersion Include="PicoIni" Version="2026.18.*" />
+    <PackageVersion Include="PicoToml" Version="2026.18.*" />
     <PackageVersion Include="TUnit" Version="1.83.*" />
     <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.*" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CrashDump" Version="2.5.*" />
