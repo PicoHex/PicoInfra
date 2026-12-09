@@ -419,7 +419,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         foreach (var pair in baseMap.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
-            EmitDispatcherClass(sb, pair.Key, pair.Value);
+            EmitDispatcherClass(sb, pair.Key, pair.Value, safeAssemblyName);
             sb.AppendLine();
         }
 
@@ -441,7 +441,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         foreach (var baseFqn in baseMap.Keys.OrderBy(x => x, StringComparer.Ordinal))
         {
-            var dispatcherName = "EventDispatcher_" + SanitizeIdentifier(baseFqn);
+            var dispatcherName = DispatcherClassName(baseFqn, safeAssemblyName);
             // Infrastructure registration — intentionally no IsRegistered dedup:
             // bridges coexist with manual base-key registrations (disjoint keys).
             sb.AppendLine("        container.Register(global::PicoDI.Abs.SvcDescriptor.Create(");
@@ -456,9 +456,22 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         context.AddSource($"MediatorEventDispatchers.{safeAssemblyName}.g.cs", sb.ToString());
     }
 
-    private static void EmitDispatcherClass(StringBuilder sb, string baseFqn, List<string> derived)
+    // The assembly suffix is not decoration. Without it the class name derives from the event type
+    // alone, so an assembly and a second assembly that sees its internals through
+    // [InternalsVisibleTo] each declare the same internal type and the consumer gets CS0436 - a
+    // warning that names a generated file, so it reads as "something is wrong with my code".
+    // PicoSerDe hit the same defect and fixed it the same way (its helpers carry an assembly suffix).
+    private static string DispatcherClassName(string baseFqn, string safeAssemblyName) =>
+        "EventDispatcher_" + SanitizeIdentifier(baseFqn) + "_" + safeAssemblyName;
+
+    private static void EmitDispatcherClass(
+        StringBuilder sb,
+        string baseFqn,
+        List<string> derived,
+        string safeAssemblyName
+    )
     {
-        var name = "EventDispatcher_" + SanitizeIdentifier(baseFqn);
+        var name = DispatcherClassName(baseFqn, safeAssemblyName);
         sb.AppendLine(
             $"internal sealed class {name} : global::PicoMediator.Abs.ISubscriber<{baseFqn}>"
         );

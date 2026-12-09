@@ -118,6 +118,39 @@ public sealed class GeneratorOutputTests
         }
     }
 
+    [Test]
+    public async Task EmittedDispatcherTypeNames_ContainTheAssemblyName()
+    {
+        // CS0436 regression. The dispatcher class names used to derive from the event type
+        // alone, so a library and a test project that sees the library's internals through
+        // [InternalsVisibleTo] each declared an internal type with the SAME name - and the
+        // consumer got CS0436 per type, pointing at a generated .g.cs, which reads as
+        // "something is wrong with my code" rather than "two copies of a generated helper".
+        // Reproduced in a two-project fixture before this was fixed; the names carry the
+        // assembly now, so the two copies cannot collide.
+        foreach (var asm in new[] { "MyLib", "MyLib.Tests", "123app", "_app" })
+        {
+            var driver = RunGenerator(asm);
+            var bridgesSource = FindGeneratedSource(driver, "MediatorEventDispatchers");
+            await Assert.That(bridgesSource).IsNotNull();
+
+            var sanitized = new string([
+                .. asm.Select(c => char.IsLetterOrDigit(c) || c == '_' ? c : '_'),
+            ]);
+            foreach (var classDecl in bridgesSource!.Split("internal sealed class ").Skip(1))
+            {
+                var name = classDecl[..classDecl.IndexOfAny([' ', (char)10, (char)13])];
+                await Assert
+                    .That(name.StartsWith("EventDispatcher_", StringComparison.Ordinal))
+                    .IsTrue();
+                await Assert
+                    .That(name.EndsWith($"_{sanitized}", StringComparison.Ordinal))
+                    .IsTrue()
+                    .Because($"dispatcher '{name}' must carry the assembly suffix '{sanitized}'");
+            }
+        }
+    }
+
     private static MetadataReference[] GetMetadataReferences()
     {
         var trustedPlatformAssemblies = (
