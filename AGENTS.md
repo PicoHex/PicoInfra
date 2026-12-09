@@ -119,6 +119,28 @@ the file to `2026.18.2`.
 3. Never conclude "not published" from a restore that has not been through step 1 — that mistake was made twice
    downstream, once by this repository's own messaging.
 
+## A second run proves nothing: clean publish, then measure
+
+`dotnet publish` that finds everything up to date **does not re-run ILC**. So a warning that appeared once
+and not on the second run was not stale — the analysis simply did not happen. Reported by PicoNode after
+they twice dismissed a real `IL3050` as artefact, while CI reproduced it on five fresh runners.
+
+**A clean publish is the only measurement.** Delete `bin/` and `obj/` before believing a zero.
+
+The same shape has now bitten three times in this repository's own work, each time as "the right number
+read at the wrong place":
+
+| What was read | Why it lied |
+|---|---|
+| a second `dotnet publish` | up-to-date, so ILC never analysed |
+| files under `-p:CompilerGeneratedFilesOutputPath` | a global `-p:` reaches project references, so a dependency's output lands in the same directory — the file is real and generated, just not by the project you assumed (PicoActor) |
+| a lock file pinned to the old graph | `--force --no-cache` re-evaluates inputs and leaves lock files alone, so the failure reads as a missing package |
+
+**A gate that cannot fail is not a gate.** The AOT gate here published a class library for a year —
+libraries have no entry point, so ILC analysed nothing and the step was green through a released `IL3050`
+regression. It now publishes `PicoDI.AotVerify`, an executable, and the suppression that silences the
+warning is checked by removing it: 3 `IL3050` without, 0 with.
+
 ## What to do
 
 1. **Read the skill first** — `picohex-picoserde`. It is organised by what a caller needs (supported types,
