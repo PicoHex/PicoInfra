@@ -85,6 +85,40 @@ happens below NuGet. Clearing the cache only costs you a full re-download.
 **What the failure is not:** a defect in floating versions. `2026.18.*` floated to `2026.18.2` on a clean
 project the same day this repo could not see it, and floats correctly again now that the mirror synced.
 
+## Lock files fake a missing package a second time
+
+`Directory.Build.props` turns on `RestorePackagesWithLockFile` for the project-reference graph, so ~58
+`packages.lock.json` files sit beside the projects — **gitignored, so they never appear in `git status`**. After
+a central version bump they still describe the *old* graph, and NuGet reports it as a missing package:
+
+```text
+error NU1403: Package content hash validation failed for PicoSerDe.Core.2026.18.0.
+```
+
+Reproduced here: with a lock file pinned to `2026.18.0` and the centre floating to `2026.18.2`, that is what a
+plain `--force --no-cache` restore answers. **A second shape was reported by PicoNode and is worse** — a
+`NU1102` that denies the existence of a version it lists in the same breath:
+
+```text
+error NU1102: Unable to find package PicoDI with version (>= 2026.11.5)
+  - Found 2 version(s) in picohex-local [ Nearest version: 2026.11.5 ]
+```
+
+Their shape is quoted here as reported, not as reproduced: the local feed that produced it (`picohex-local`)
+does not exist in this repository. Both come from the same cause.
+
+**`dotnet restore --force-evaluate` is the only flag that rewrites them.** `--force` and `--no-cache` re-evaluate
+the *inputs* and leave the lock files alone — measured: with a lock file pinned to `2026.18.0` and the centre
+floating to `2026.18.2`, `--force --no-cache` fails with `NU1403` and `--force-evaluate` succeeds and rewrites
+the file to `2026.18.2`.
+
+**Diagnostic order after a bump, so the two failures are not confused:**
+
+1. `dotnet restore --force-evaluate` first. Cheap, and it removes the lock-file class entirely.
+2. Only if it still fails, suspect the package: CDN `200` + `azuresearch-usnc` latest, as above.
+3. Never conclude "not published" from a restore that has not been through step 1 — that mistake was made twice
+   downstream, once by this repository's own messaging.
+
 ## What to do
 
 1. **Read the skill first** — `picohex-picoserde`. It is organised by what a caller needs (supported types,
