@@ -1,4 +1,4 @@
-# Upstream: PicoSerDe is at `2026.18.0`, and this repo is on it
+# Upstream: PicoSerDe is at `2026.18.2`, and this repo is on it
 
 **Read the `picohex-picoserde` skill before adapting.** That skill is the usage source of truth: what the
 API is, what each format carries, what is refused, and which target framework you get. This file only says
@@ -6,7 +6,7 @@ API is, what each format carries, what is refused, and which target framework yo
 
 ## Where you are
 
-**This repository is now on `2026.18.0`** — the bump has happened, so the sections below are the record of
+**This repository is now on `2026.18.2`** — the bump has happened, so the sections below are the record of
 what that bump changed rather than a to-do list. It is kept because the two silent defects are worth finding
 by grep, and because "what 2026.13.x did differently" is the question a bisect asks.
 
@@ -52,11 +52,42 @@ the standard rather than against us.
   targets it alone — every PicoInfra project is single-targeted `net11.0`, so nothing is left on an older
   asset and behaviour everywhere is `net11.0` behaviour.
 
+## This machine's NuGet path, and the one failure it fakes
+
+`api.nuget.org` **302-redirects to `nuget.azure.cn`** here, and that mirror's index lags the real CDN by hours
+to days. The symptom looks exactly like a broken version, and it is not:
+
+```text
+error NU1102: Unable to find package PicoSerDe.Core with version (>= 2026.18.2)
+  - Found 77 version(s) in nuget.org [ Nearest version: 2026.18.0 ]
+```
+
+`Nearest version` equal to your current pin, plus a fresh release that nuget.org's *web page* clearly lists,
+means the index is behind — not that the package is missing.
+
+**Check it in two commands** rather than by reasoning about floating vs exact:
+
+```bash
+curl -s https://nuget.azure.cn/v3-flatcontainer/<id>/index.json | python -c "import sys,json;v=json.load(sys.stdin)['versions'];print(len(v),v[-3:])"
+curl -s -o /dev/null -w '%{http_code}
+' https://globalcdn.nuget.org/packages/<id>.<version>.nupkg
+```
+
+If the CDN answers `200` while the index does not list the version, the mirror is lagging: **wait for the next
+sync** (it does catch up — 77 versions ending `2026.18.0` became 79 ending `2026.18.2` within a day), or pin
+the exact version you want, which resolves without the index having to offer it.
+
+**What does not help:** `--no-http-cache`, `dotnet nuget locals --clear`, or adding a source. The redirect
+happens below NuGet. Clearing the cache only costs you a full re-download.
+
+**What the failure is not:** a defect in floating versions. `2026.18.*` floated to `2026.18.2` on a clean
+project the same day this repo could not see it, and floats correctly again now that the mirror synced.
+
 ## What to do
 
 1. **Read the skill first** — `picohex-picoserde`. It is organised by what a caller needs (supported types,
    per-format limits, what throws, TFM choice), not by release.
-2. **The bump is done** (`2026.18.*`, done in `073a3d4`) — this step is the record of what it cost: the eight
+2. **The bump is done** (`2026.18.2`, exact pin, in `ece5b80`) — this step is the record of what it cost: the eight
    refusals above were the only failures, and each failing document was checked against its clause. Every one
    of them was invalid input.
 3. **Re-check any workaround you wrote against `2026.13.*`.** Two PicoCfg workarounds were recorded upstream as
