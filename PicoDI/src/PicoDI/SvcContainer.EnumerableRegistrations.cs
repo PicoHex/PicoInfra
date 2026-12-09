@@ -35,6 +35,19 @@ public sealed partial class SvcContainer
     /// only grow, and a type that is not registered still has no wrapper.
     /// </para>
     /// </remarks>
+    [UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050:RequiresDynamicCode",
+        Justification = "The wrapper key is the only runtime-constructed type here, and it is safe "
+            + "for exactly the elements that reach it: value-type elements are skipped above under "
+            + "AOT because their T[] has no native code, and a reference-type element resolves "
+            + "through ILC's universal canonical sharing, which exists for a generic interface "
+            + "instantiated over reference types. Measured on a win-x64 NativeAOT publish of a "
+            + "consumer: interface, sealed class, generic class and an interface implemented by a "
+            + "struct all resolve to T[]. Suppressed rather than restructured because the "
+            + "alternative - emitting one wrapper per type from the generator again - re-adds the "
+            + "generated code this method was added to remove."
+    )]
     internal static void AddEnumerableRegistrations(
         Dictionary<Type, List<SvcRuntimeRegistration>> cache
     )
@@ -117,6 +130,16 @@ public sealed partial class SvcContainer
     /// <see cref="Array.SetValue(object, int)"/> rejects an element that is not assignable to
     /// <c>T</c>, so a mis-registered element fails here exactly as it failed there.
     /// </remarks>
+    [UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050:RequiresDynamicCode",
+        Justification = "Only reference-type elements reach this method: the value-type case is "
+            + "skipped in AddEnumerableRegistrations under AOT because an arbitrary struct's T[] "
+            + "has no native code. For a reference-type element the array type is shared by ILC's "
+            + "canonical instantiation, so Array.CreateInstance resolves. Measured on a win-x64 "
+            + "NativeAOT publish of a consumer: interface, sealed class, generic class and an "
+            + "interface implemented by a struct all yield T[]."
+    )]
     private static object CreateElementArray(Type elementType, IReadOnlyList<object> services)
     {
         var array = Array.CreateInstance(elementType, services.Count);

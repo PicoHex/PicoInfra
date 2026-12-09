@@ -330,9 +330,16 @@ jobs:
           if-no-files-found: error
 
       # Diagnostic gate: runs on a red job by design (see "Step gating policy" at the top).
+      #
+      # Publishes the AotVerify EXECUTABLE, not the library. Publishing a class library gives ILC
+      # no entry point, so it analyses no reachable code and reports nothing - which is how the
+      # 2026.11.5 IL3050 regression shipped: this step was green because it could not see.
+      # Measured: with the suppression in place 0 IL3050; removed, 3.
       - name: AOT publish validation
         if: ${{ !cancelled() }}
-        run: dotnet publish PicoDI/src/PicoDI/ -f net11.0 -p:PublishAot=true -r ${{ matrix.rid }} --configuration Release
+        run: |
+          dotnet publish PicoDI/tests/PicoDI.AotVerify/PicoDI.AotVerify.csproj -c Release -r ${{ matrix.rid }} --self-contained
+          ./PicoDI/tests/PicoDI.AotVerify/bin/Release/net11.0/${{ matrix.rid }}/publish/PicoDI.AotVerify
 
       # Gated on purpose (implicit if: success()): nothing is shipped off a red test run.
       - name: Run PicoDI.Sample (managed smoke test)
