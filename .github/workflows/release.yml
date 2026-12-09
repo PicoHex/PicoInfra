@@ -105,7 +105,10 @@ jobs:
       - name: AOT publish validation (release gate)
         shell: bash
         run: |
-          dotnet publish PicoDI/tests/PicoDI.AotVerify/PicoDI.AotVerify.csproj -c Release -r linux-x64 --self-contained
+          # WarningsAsErrors, because publish exits 0 with IL warnings - the same decorative-gate
+          # problem the CI gate had. Measured: without the suppressions publish returns 0 while
+          # reporting 3 IL3050; with this flag, 1.
+          dotnet publish PicoDI/tests/PicoDI.AotVerify/PicoDI.AotVerify.csproj -c Release -r linux-x64 --self-contained -p:WarningsAsErrors=IL3050%3BIL3053
           ./PicoDI/tests/PicoDI.AotVerify/bin/Release/net11.0/linux-x64/publish/PicoDI.AotVerify
 
       - name: Pack all packages

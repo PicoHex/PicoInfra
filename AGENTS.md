@@ -142,8 +142,17 @@ read at the wrong place":
 **A gate that cannot fail is not a gate.** The AOT gate here published a class library from `e633e60`
 (2026-05-11) until `2026.11.6` — seven months — and a library has no entry point, so ILC analysed nothing
 and the step was green through a released `IL3050` regression. It now publishes `PicoDI.AotVerify`, an
-executable, and the suppression that silences the warning is checked by removing it: 3 `IL3050` without,
-0 with.
+executable.
+
+**Publishing the right thing was still not enough.** `dotnet publish` exits `0` while reporting IL warnings, so
+the first version of this gate printed three `IL3050` and passed — reported by PicoActor, who found the same
+shape in their own gate. Both gates now pass `-p:WarningsAsErrors=IL3050%3BIL3053`, measured: without the
+suppressions publish returns `1`, with them `0` and the executable exits `0`.
+
+**Which code you see depends on where you stand.** A consumer's default publish reports the aggregate
+`IL3053: Assembly 'PicoDI' produced AOT analysis warnings`, not `IL3050` — `IL3050` appears only with
+`-p:TrimmerSingleWarn=false`. Grepping a consumer log for `IL3050` and finding nothing does not mean the
+assembly was clean; it means the detail was collapsed.
 
 ## What to do
 

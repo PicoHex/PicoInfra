@@ -339,7 +339,11 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          dotnet publish PicoDI/tests/PicoDI.AotVerify/PicoDI.AotVerify.csproj -c Release -r ${{ matrix.rid }} --self-contained
+          # WarningsAsErrors, because publish exits 0 with IL warnings and the gate would be decorative.
+          # Measured: without the suppressions, publish returned 0 while reporting 3 IL3050; with
+          # this flag it returns 1. IL3053 is the aggregate a consumer sees when TrimmerSingleWarn
+          # is left at its default, so both codes are promoted (%3B escapes the ';' for MSBuild).
+          dotnet publish PicoDI/tests/PicoDI.AotVerify/PicoDI.AotVerify.csproj -c Release -r ${{ matrix.rid }} --self-contained -p:WarningsAsErrors=IL3050%3BIL3053
           # The matrix mixes win-* and linux-* RIDs; a published apphost is .exe on Windows only.
           exe=./PicoDI/tests/PicoDI.AotVerify/bin/Release/net11.0/${{ matrix.rid }}/publish/PicoDI.AotVerify
           [[ -f "$exe.exe" ]] && exe="$exe.exe"
