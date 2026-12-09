@@ -337,9 +337,13 @@ jobs:
       # Measured: with the suppression in place 0 IL3050; removed, 3.
       - name: AOT publish validation
         if: ${{ !cancelled() }}
+        shell: bash
         run: |
           dotnet publish PicoDI/tests/PicoDI.AotVerify/PicoDI.AotVerify.csproj -c Release -r ${{ matrix.rid }} --self-contained
-          ./PicoDI/tests/PicoDI.AotVerify/bin/Release/net11.0/${{ matrix.rid }}/publish/PicoDI.AotVerify
+          # The matrix mixes win-* and linux-* RIDs; a published apphost is .exe on Windows only.
+          exe=./PicoDI/tests/PicoDI.AotVerify/bin/Release/net11.0/${{ matrix.rid }}/publish/PicoDI.AotVerify
+          [[ -f "$exe.exe" ]] && exe="$exe.exe"
+          "$exe"
 
       # Gated on purpose (implicit if: success()): nothing is shipped off a red test run.
       - name: Run PicoDI.Sample (managed smoke test)
