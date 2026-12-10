@@ -69,7 +69,15 @@ internal sealed class FlushQuiesceCoordinator
         lock (_stateLock)
         {
             _activeWriteOperations--;
-            SignalStateChangedUnderLock();
+
+            // While no flush is pending, no thread can be blocked on _stateChanged: every
+            // wait path captures the signal under this same lock and only once
+            // _flushPending != 0 (EnterWriteOperationSync/Async return early when it is 0,
+            // BlockWritesAsync sets it before capturing, WaitForIdleAsync runs only after
+            // BlockWritesAsync). Skipping the wake-up here therefore cannot lose a signal,
+            // and it keeps a fresh TaskCompletionSource off the per-write path.
+            if (_flushPending != 0)
+                SignalStateChangedUnderLock();
         }
     }
 

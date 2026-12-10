@@ -21,7 +21,7 @@ public sealed class ConsoleFormatter : ILogFormatter
             sb.Append('[')
                 .Append(
                     entry.Timestamp.ToString(
-                        "yyyy-MM-dd HH:mm:ss.fff",
+                        TimestampFormat,
                         System.Globalization.CultureInfo.InvariantCulture
                     )
                 )
@@ -32,14 +32,16 @@ public sealed class ConsoleFormatter : ILogFormatter
             if (entry.EventId.Id != 0)
                 sb.Append("[E").Append(entry.EventId.Id).Append("] ");
 
-            sb.Append('[')
-                .Append(entry.Category)
-                .Append("] ")
-                .Append(
-                    entry.MessageArgs?.Count > 0 && entry.MessageTemplate is not null
-                        ? string.Format(entry.MessageTemplate, (object?[])entry.MessageArgs)
-                        : entry.Message
+            sb.Append('[').Append(entry.Category).Append("] ");
+
+            if (entry.MessageArgs?.Count > 0 && entry.MessageTemplate is not null)
+                sb.AppendFormat(
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    entry.MessageTemplate,
+                    (object?[])entry.MessageArgs
                 );
+            else
+                sb.Append(entry.Message);
 
             AppendProperties(sb, entry.Properties);
 
@@ -66,6 +68,8 @@ public sealed class ConsoleFormatter : ILogFormatter
             ReleaseBuilder(sb);
         }
     }
+
+    private const string TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff";
 
     private static string GetLevelText(LogLevel level) =>
         level switch

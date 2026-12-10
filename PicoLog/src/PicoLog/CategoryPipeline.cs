@@ -20,6 +20,16 @@ internal sealed class CategoryPipeline : IAsyncDisposable
     private int _disposeState;
     private int _activeDequeuedEntries;
     private int _activeDispatchOperations;
+
+    // Hoisted bookkeeping callbacks. A capturing lambda such as
+    // () => _activeDequeuedEntries++ creates a fresh display-class instance on every call,
+    // so the drain path was allocating two closures plus a delegate per dequeued entry for
+    // no behavioural reason. These are identical callbacks, created once.
+    private readonly Action _beginDispatchActivity;
+    private readonly Action _beginDequeuedActivity;
+    private readonly Action _endDequeuedActivity;
+    private readonly Action _endDispatchActivity;
+    private readonly Func<bool> _isOwnerIdleUnderLockDelegate;
     private long _droppedEntries;
     private Exception? _processingException;
 
@@ -34,6 +44,11 @@ internal sealed class CategoryPipeline : IAsyncDisposable
         _queueDepthProviderId = PicoLogMetrics.RegisterQueueDepthProvider(
             _queue.GetQueuedEntryCount
         );
+        _beginDispatchActivity = () => _activeDispatchOperations++;
+        _beginDequeuedActivity = () => _activeDequeuedEntries++;
+        _endDequeuedActivity = () => _activeDequeuedEntries--;
+        _endDispatchActivity = () => _activeDispatchOperations--;
+        _isOwnerIdleUnderLockDelegate = IsOwnerIdleUnderLock;
         _processingTask = ProcessEntriesAsync();
     }
 
@@ -254,26 +269,26 @@ internal sealed class CategoryPipeline : IAsyncDisposable
         _flushQuiesceCoordinator.BlockWritesAsync(cancellationToken);
 
     private ValueTask WaitForIdleAsync(CancellationToken cancellationToken) =>
-        _flushQuiesceCoordinator.WaitForIdleAsync(IsOwnerIdleUnderLock, cancellationToken);
+        _flushQuiesceCoordinator.WaitForIdleAsync(_isOwnerIdleUnderLockDelegate, cancellationToken);
 
     private void ResumeWrites() => _flushQuiesceCoordinator.ResumeWrites();
 
     private void BeginDispatch() =>
-        _flushQuiesceCoordinator.BeginOwnerActivity(() => _activeDispatchOperations++);
+        _flushQuiesceCoordinator.BeginOwnerActivity(_beginDispatchActivity);
 
     private void BeginDequeuedEntry() =>
-        _flushQuiesceCoordinator.BeginOwnerActivity(() => _activeDequeuedEntries++);
+        _flushQuiesceCoordinator.BeginOwnerActivity(_beginDequeuedActivity);
 
     private void EndDequeuedEntry() =>
         _flushQuiesceCoordinator.EndOwnerActivity(
-            () => _activeDequeuedEntries--,
-            IsOwnerIdleUnderLock
+            _endDequeuedActivity,
+            _isOwnerIdleUnderLockDelegate
         );
 
     private void EndDispatch() =>
         _flushQuiesceCoordinator.EndOwnerActivity(
-            () => _activeDispatchOperations--,
-            IsOwnerIdleUnderLock
+            _endDispatchActivity,
+            _isOwnerIdleUnderLockDelegate
         );
 
     private bool IsOwnerIdleUnderLock() =>
