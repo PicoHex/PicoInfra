@@ -28,6 +28,27 @@ public sealed partial class SvcScope : ISvcScope
     private SingletonCacheEntry? _lastSingleton; // Volatile: immutable (type, instance) pair
 
     /// <summary>
+    /// Same trick as <see cref="_lastSingleton"/>, for scoped instances: the last resolved
+    /// (registration, instance) pair, published as one immutable reference. A cache hit on the
+    /// scope's dictionary plus <see cref="Lazy{T}"/> costs a dictionary probe and a volatile read
+    /// per resolve; a hot loop resolves the same service repeatedly, and this answers it with one
+    /// reference compare. Only the FIRST creation of a scoped service publishes an entry, so a
+    /// steady-state resolve allocates nothing.
+    /// </summary>
+    private ScopedCacheEntry? _lastScoped; // Volatile: immutable (registration, instance) pair
+
+    /// <summary>
+    /// Immutable (registration, scoped instance) pair for the warm fast path — one reference so a
+    /// reader can never observe a registration next to an instance that is not its own, the same
+    /// torn-pair hazard <see cref="SingletonCacheEntry"/> exists to prevent.
+    /// </summary>
+    private sealed class ScopedCacheEntry(SvcRuntimeRegistration registration, object instance)
+    {
+        internal readonly SvcRuntimeRegistration Registration = registration;
+        internal readonly object Instance = instance;
+    }
+
+    /// <summary>
     /// Immutable (service type, singleton instance) pair for the warm fast path. Assigned to
     /// <see cref="_lastSingleton"/> with a single volatile write, so a reader that observes the
     /// reference observes a fully built pair: a type next to an instance it does not belong to
