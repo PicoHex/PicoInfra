@@ -1,4 +1,4 @@
-# Upstream: PicoSerDe is at `2026.18.2`, and this repo is on it
+# Upstream: PicoSerDe `2026.18.*` — this repo floats, and reads the newest patch the feed offers
 
 **Read the `picohex-picoserde` skill before adapting.** That skill is the usage source of truth: what the
 API is, what each format carries, what is refused, and which target framework you get. This file only says
@@ -6,9 +6,24 @@ API is, what each format carries, what is refused, and which target framework yo
 
 ## Where you are
 
-**This repository is now on `2026.18.2`** — the bump has happened, so the sections below are the record of
-what that bump changed rather than a to-do list. It is kept because the two silent defects are worth finding
-by grep, and because "what 2026.13.x did differently" is the question a bisect asks.
+**The declaration is `2026.18.*` and it floats**, so this file deliberately does not name a patch: naming one
+made the header stale on every upstream patch (`2026.18.2` was true when it was written and false within a
+day). To see what it resolves to right now:
+
+```bash
+grep -ohE '"PicoSerDe\.Core/[0-9.]+"' */src/*/obj/project.assets.json | sort -u
+# -> "PicoSerDe.Core/2026.18.3"
+```
+
+Verified on `2026.18.3` (2026-12-10): `restore --force-evaluate` clean, build 0 errors, **1193/0** across 13
+test projects. That release was pure read-path performance — `decimal`/`Guid`/`TimeSpan` stop allocating —
+and upstream showed the accepted-input set is unchanged **by construction** (same parse routine, same
+`NumberStyles.Number`), not merely by corpus sampling. `INI` was deliberately left alone because
+`Utf8Parser` accepts `1e5` where `decimal.Parse(NumberStyles.Number)` does not.
+
+The sections below are the record of what the bump cost rather than a to-do list. They are kept because the
+two silent defects are worth finding by grep, and because "what `2026.13.x` did differently" is the question
+a bisect asks.
 
 ## Two defects you may already be exposed to
 
