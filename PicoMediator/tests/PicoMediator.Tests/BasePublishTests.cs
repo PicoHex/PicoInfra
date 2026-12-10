@@ -64,6 +64,40 @@ public class BasePublishTests
         }
     }
 
+    // Concrete (non-abstract) base event + derived event, both with subscribers of their own.
+    // This is the shape that used to make the generated switch arm for the derived type
+    // unreachable (CS8120): two related arms in one dispatcher. It is declared here so the TEST
+    // PROJECT itself is a compile-time regression fixture - without the depth ordering in
+    // PicoMediator.Gen this file does not compile - and so the runtime contract below is pinned
+    // on the same graph.
+    public interface IBpConcreteDomain : IEvent { }
+
+    public record BpConcreteOrder(int Id) : IBpConcreteDomain;
+
+    public sealed record BpConcretePaid(int Id) : BpConcreteOrder(Id);
+
+    public sealed class BpConcreteOrderSubscriber : ISubscriber<BpConcreteOrder>
+    {
+        public List<int> Received { get; } = [];
+
+        public ValueTask Handle(BpConcreteOrder e, CancellationToken ct)
+        {
+            Received.Add(e.Id);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    public sealed class BpConcretePaidSubscriber : ISubscriber<BpConcretePaid>
+    {
+        public List<int> Received { get; } = [];
+
+        public ValueTask Handle(BpConcretePaid e, CancellationToken ct)
+        {
+            Received.Add(e.Id);
+            return ValueTask.CompletedTask;
+        }
+    }
+
     // Keeps container + scope alive for the duration of the test: disposing the
     // scope inside CreateMediator would strand the mediator and any resolved
     // dispatchers on a disposed scope.
@@ -205,6 +239,39 @@ public class BasePublishTests
             await h.Mediator.Publish(e);
 
         await Assert.That(sub.Received).IsEquivalentTo([21]);
+    }
+
+    [Test]
+    public async Task Publish_ConcreteBaseHierarchy_OneArmPerInstance()
+    {
+        // Semantics unchanged by the arm ordering: an instance matches exactly one arm, so
+        // Forward runs once and the base arm does NOT also fire - even though the derived type
+        // is now emitted before its concrete base. Both bridges are exercised (IEvent and the
+        // user interface), because both dispatch the same pair.
+        var baseSub = new BpConcreteOrderSubscriber();
+        var derivedSub = new BpConcretePaidSubscriber();
+        await using var h = await CreateMediator(c =>
+        {
+            c.RegisterSingle<ISubscriber<BpConcreteOrder>>(baseSub);
+            c.RegisterSingle<ISubscriber<BpConcretePaid>>(derivedSub);
+        });
+
+        // IEvent-typed publish -> bridge for IEvent
+        IReadOnlyList<IEvent> events = [new BpConcretePaid(1)];
+        foreach (var e in events)
+            await h.Mediator.Publish(e);
+
+        // base-interface-typed publish -> bridge for IBpConcreteDomain
+        await h.Mediator.Publish<IBpConcreteDomain>(new BpConcretePaid(2));
+
+        await Assert.That(derivedSub.Received).IsEquivalentTo([1, 2]); // exactly once each
+        await Assert.That(baseSub.Received).IsEmpty(); // the derived arm does not fall through
+
+        // A base INSTANCE still reaches the base subscriber - that arm is reachable too.
+        await h.Mediator.Publish<IBpConcreteDomain>(new BpConcreteOrder(3));
+
+        await Assert.That(baseSub.Received).IsEquivalentTo([3]);
+        await Assert.That(derivedSub.Received).IsEquivalentTo([1, 2]);
     }
 
     [Test]

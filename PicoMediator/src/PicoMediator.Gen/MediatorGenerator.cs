@@ -218,6 +218,20 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
+    // The pre-fix generator emitted switch arms in type-NAME order, so a concrete (non-abstract)
+    // event type that had subscribers of its own produced CS8120 in the generated file. The arms
+    // are depth-ordered now, so the build is clean; this note names the pair and the bridge that
+    // orders them, where a CS8120 named only a line in a .g.cs the reader cannot edit.
+    private static readonly DiagnosticDescriptor ConcreteBaseDerivedOrderRule = new(
+        id: "PMGEN002",
+        title: "Derived event is ordered before its concrete base in the generated dispatcher",
+        messageFormat: "'{0}' derives from '{1}' and both are dispatched from the generated bridge "
+            + "for '{2}', so the arm for '{0}' is emitted first to keep every switch case reachable",
+        category: "PicoMediator.Gen",
+        defaultSeverity: DiagnosticSeverity.Info,
+        isEnabledByDefault: true
+    );
+
     private sealed class CallSiteInfo
     {
         public Location Location { get; }
@@ -332,29 +346,102 @@ public sealed class MediatorGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// base type FQN -> concrete derived event FQNs (in-compilation).
+    /// base type FQN -> concrete derived event cases (in-compilation).
     /// Only non-concrete bases (interfaces + abstract classes) qualify —
     /// concrete intermediate bases keep direct-key semantics (recursion invariant).
+    /// Each case carries its inheritance depth: the emitted switch arms are ordered by it
+    /// (see <see cref="OrderCases"/>). A concrete base event is also the only shape that puts
+    /// two related types into one dispatcher, which is why the depth has to travel this far.
     /// </summary>
-    private static Dictionary<string, List<string>> BuildBaseMap(
+    private static Dictionary<string, List<EventCase>> BuildBaseMap(
         ImmutableArray<INamedTypeSymbol> events
     )
     {
-        var map = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var map = new Dictionary<string, List<EventCase>>(StringComparer.Ordinal);
+        var depths = new Dictionary<INamedTypeSymbol, int>(SymbolEqualityComparer.Default);
         foreach (var e in events)
         {
-            var eFqn = e.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var eCase = new EventCase(
+                e,
+                e.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                InheritanceDepth(e, depths)
+            );
             foreach (var b in GetEventBases(e))
             {
                 var bFqn = b.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 if (!map.TryGetValue(bFqn, out var list))
                     map[bFqn] = list = [];
-                if (!list.Contains(eFqn))
-                    list.Add(eFqn);
+                if (!list.Exists(c => string.Equals(c.Fqn, eCase.Fqn, StringComparison.Ordinal)))
+                    list.Add(eCase);
             }
         }
         return map;
     }
+
+    /// <summary>
+    /// One emitted switch arm: the concrete event type, its fully-qualified name, and the
+    /// inheritance depth the arm order is derived from.
+    /// </summary>
+    private readonly struct EventCase(INamedTypeSymbol symbol, string fqn, int depth)
+    {
+        public INamedTypeSymbol Symbol { get; } = symbol;
+
+        public string Fqn { get; } = fqn;
+
+        public int Depth { get; } = depth;
+    }
+
+    // Longest chain of base types / interfaces above a type (a leaf type is 1, its
+    // parent 2, and so on). Two properties are load-bearing:
+    //
+    //   1. Strict monotonicity: when X is a proper ancestor of Y - base class or
+    //      interface, direct or transitive - then depth(Y) > depth(X), because Y's
+    //      longest chain can always be extended by the Y -> X path. That is what makes
+    //      "depth descending" emit every derived type before its base, which is the
+    //      whole point (see OrderCases).
+    //   2. Purity: the value is a function of the type graph alone, never of the order
+    //      types were discovered in, so the emitted text cannot drift between
+    //      incremental runs.
+    //
+    // Nothing reads the absolute value - only the comparison - so the origin is free.
+    private static int InheritanceDepth(
+        INamedTypeSymbol type,
+        Dictionary<INamedTypeSymbol, int> cache
+    )
+    {
+        if (cache.TryGetValue(type, out var cached))
+            return cached;
+
+        // Cycle guard: an interface cycle does not compile, but this generator runs on
+        // compilations that still carry the user's errors, and unbounded recursion here
+        // would take the compiler thread down instead of letting it report that cycle.
+        cache[type] = 1;
+
+        var longestBase = 0;
+        if (type.BaseType is { } baseType && baseType.SpecialType != SpecialType.System_Object)
+            longestBase = InheritanceDepth(baseType, cache);
+        foreach (var iface in type.Interfaces)
+            longestBase = Math.Max(longestBase, InheritanceDepth(iface, cache));
+
+        var depth = longestBase + 1;
+        cache[type] = depth;
+        return depth;
+    }
+
+    // Most-derived-first arm order. This is a correctness constraint, not cosmetics: a
+    // type pattern subsumes every pattern under it, so an arm for a base type emitted
+    // before its derived type makes the derived arm unreachable and the compiler refuses
+    // the generated file with CS8120 ("The switch case is unreachable"). Ordering the arms
+    // by type NAME hit exactly that the moment a concrete (non-abstract) event type carried
+    // subscribers of its own: `A.OrderEvent` Ordinal-sorts before `A.OrderPaid`, so the
+    // OrderPaid arm was dead and the whole assembly failed to build pointing at a .g.cs.
+    // Depth descending puts the derived arm first, so every arm stays reachable. Arms of
+    // equal depth are unrelated types, and their order is fixed by Ordinal FQN, so the
+    // emitted text does not depend on dictionary or discovery order.
+    private static IEnumerable<EventCase> OrderCases(List<EventCase> cases) =>
+        cases
+            .OrderByDescending(static c => c.Depth)
+            .ThenBy(static c => c.Fqn, StringComparer.Ordinal);
 
     private static IEnumerable<INamedTypeSymbol> GetEventBases(INamedTypeSymbol e)
     {
@@ -420,6 +507,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         foreach (var pair in baseMap.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             EmitDispatcherClass(sb, pair.Key, pair.Value, safeAssemblyName);
+            ReportAncestorCasePairs(context, pair.Key, pair.Value);
             sb.AppendLine();
         }
 
@@ -467,7 +555,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
     private static void EmitDispatcherClass(
         StringBuilder sb,
         string baseFqn,
-        List<string> derived,
+        List<EventCase> derived,
         string safeAssemblyName
     )
     {
@@ -487,12 +575,12 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         sb.AppendLine("        switch (e)");
         sb.AppendLine("        {");
 
-        foreach (var d in derived.OrderBy(x => x, StringComparer.Ordinal))
+        foreach (var d in OrderCases(derived))
         {
-            sb.AppendLine($"            case {d} typed:");
+            sb.AppendLine($"            case {d.Fqn} typed:");
             sb.AppendLine("            {");
             sb.AppendLine(
-                $"                if (!_scope.TryGetServices(typeof(global::PicoMediator.Abs.ISubscriber<{d}>), out var raws))"
+                $"                if (!_scope.TryGetServices(typeof(global::PicoMediator.Abs.ISubscriber<{d.Fqn}>), out var raws))"
             );
             sb.AppendLine("                    return;");
             sb.AppendLine("                await Forward(raws!, typed, ct);");
@@ -526,6 +614,55 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         sb.AppendLine("            throw new global::System.AggregateException(exceptions);");
         sb.AppendLine("    }");
         sb.AppendLine("}");
+    }
+
+    // Reports, per dispatcher, every case pair where one case type derives from the other -
+    // i.e. every place where the arm order carries correctness. Iterating OrderCases makes the
+    // diagnostic order independent of discovery order too.
+    private static void ReportAncestorCasePairs(
+        SourceProductionContext context,
+        string baseFqn,
+        List<EventCase> cases
+    )
+    {
+        var ordered = OrderCases(cases).ToList();
+        foreach (var derived in ordered)
+        {
+            foreach (var ancestor in ordered)
+            {
+                // An ancestor always has the strictly smaller depth, so this skips both the
+                // self-pair and every pair the order already separates.
+                if (derived.Depth <= ancestor.Depth)
+                    continue;
+                if (!DerivesFrom(derived.Symbol, ancestor.Symbol))
+                    continue;
+
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        ConcreteBaseDerivedOrderRule,
+                        derived.Symbol.Locations.FirstOrDefault(),
+                        derived.Fqn,
+                        ancestor.Fqn,
+                        baseFqn
+                    )
+                );
+            }
+        }
+    }
+
+    private static bool DerivesFrom(INamedTypeSymbol derived, INamedTypeSymbol ancestor)
+    {
+        for (var b = derived.BaseType; b is not null; b = b.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(b, ancestor))
+                return true;
+        }
+        foreach (var iface in derived.AllInterfaces)
+        {
+            if (SymbolEqualityComparer.Default.Equals(iface, ancestor))
+                return true;
+        }
+        return false;
     }
 
     private static string SanitizeIdentifier(string value) =>

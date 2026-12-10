@@ -151,6 +151,227 @@ public sealed class GeneratorOutputTests
         }
     }
 
+    // ---- CS8120 regression: emitted switch-arm order -----------------------------------
+    //
+    // A CONCRETE (non-abstract, non-sealed) base event that carries subscribers of its own is
+    // the only shape that can put two related types in one generated switch: a sealed base
+    // cannot be derived from (CS0509) and an abstract base is never an arm (GetEventInfos skips
+    // abstract types), so neither orders a base/derived pair. The generator used to emit arms in
+    // type-NAME order, `A.OrderEvent` sorted before `A.OrderPaid`, and because a type pattern
+    // subsumes every pattern beneath it the derived arm became unreachable: four CS8120 errors
+    // pointing at lines in a .g.cs the reader cannot edit. Reproduced in a two-file fixture
+    // (concrete record base + derived record + a subscriber of each) before this was fixed.
+    private const string ConcreteBaseHierarchySource = """
+        using System.Threading;
+        using System.Threading.Tasks;
+        using PicoMediator.Abs;
+
+        namespace A;
+
+        public interface IDomainEvent : IEvent { }
+
+        // Concrete base event - NOT sealed (then CS0509), NOT abstract (then no arm).
+        public record OrderEvent : IDomainEvent;
+
+        public sealed record OrderPaid : OrderEvent;
+
+        public sealed class OrderEventSubscriber : ISubscriber<OrderEvent>
+        {
+            public ValueTask Handle(OrderEvent e, CancellationToken ct) => ValueTask.CompletedTask;
+        }
+
+        public sealed class DomainEventSubscriber : ISubscriber<IDomainEvent>
+        {
+            public ValueTask Handle(IDomainEvent e, CancellationToken ct) => ValueTask.CompletedTask;
+        }
+        """;
+
+    // Same event graph, declarations reordered. The emitted dispatchers must not care: the arm
+    // order comes from inheritance depth, never from the order the syntax provider yielded.
+    private const string ConcreteBaseHierarchySourceReordered = """
+        using System.Threading;
+        using System.Threading.Tasks;
+        using PicoMediator.Abs;
+
+        namespace A;
+
+        public interface IDomainEvent : IEvent { }
+
+        public sealed class DomainEventSubscriber : ISubscriber<IDomainEvent>
+        {
+            public ValueTask Handle(IDomainEvent e, CancellationToken ct) => ValueTask.CompletedTask;
+        }
+
+        public sealed record OrderPaid : OrderEvent;
+
+        public sealed class OrderEventSubscriber : ISubscriber<OrderEvent>
+        {
+            public ValueTask Handle(OrderEvent e, CancellationToken ct) => ValueTask.CompletedTask;
+        }
+
+        public record OrderEvent : IDomainEvent;
+        """;
+
+    /// <summary>
+    /// Runs the real generator on <paramref name="source"/> and returns the driver (generated
+    /// text + generator diagnostics) together with the resulting compilation (compiler
+    /// diagnostics on the generated code).
+    /// </summary>
+    private static (GeneratorDriver Driver, Compilation Output) RunGeneratorOn(string source)
+    {
+        var inputTree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        var compilation = CSharpCompilation.Create(
+            assemblyName: "Cs8120Fixture",
+            syntaxTrees: [inputTree],
+            references: GetMetadataReferencesWithMediatorRuntime(),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        var driver = CSharpGeneratorDriver
+            .Create([new MediatorGenerator().AsSourceGenerator()], parseOptions: ParseOptions)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+        return (driver, output);
+    }
+
+    /// <summary>
+    /// Splits the bridges file into per-dispatcher arm lists, in emission order:
+    /// (dispatcher class name, ["global::A.OrderPaid", "global::A.OrderEvent"]).
+    /// </summary>
+    private static List<(string Dispatcher, List<string> Arms)> ExtractDispatcherArms(
+        string generatedSource
+    )
+    {
+        const string casePrefix = "            case ";
+        const string caseSuffix = " typed:";
+        var dispatchers = new List<(string, List<string>)>();
+
+        foreach (var chunk in generatedSource.Split("internal sealed class ").Skip(1))
+        {
+            var name = chunk[..chunk.IndexOfAny([' ', (char)10, (char)13])];
+            var arms = new List<string>();
+            var cursor = 0;
+            while (true)
+            {
+                var caseIdx = chunk.IndexOf(casePrefix, cursor, StringComparison.Ordinal);
+                if (caseIdx < 0)
+                    break;
+                var start = caseIdx + casePrefix.Length;
+                var end = chunk.IndexOf(caseSuffix, start, StringComparison.Ordinal);
+                if (end < 0)
+                    break;
+                arms.Add(chunk[start..end]);
+                cursor = end;
+            }
+            dispatchers.Add((name, arms));
+        }
+
+        return dispatchers;
+    }
+
+    [Test]
+    public async Task EmittedDispatcherArms_OrderDerivedBeforeConcreteBase()
+    {
+        // The assertion the fix is judged by, made on the generated TEXT: for the concrete
+        // base/derived pair, the derived arm must sit before the base arm.
+        var (driver, _) = RunGeneratorOn(ConcreteBaseHierarchySource);
+        var bridges = FindGeneratedSource(driver, "MediatorEventDispatchers");
+        await Assert.That(bridges).IsNotNull();
+
+        var dispatchers = ExtractDispatcherArms(bridges!);
+
+        // OrderPaid : OrderEvent : IDomainEvent : IEvent, so BOTH base keys reach both concrete
+        // types - the pair has to be ordered twice, not once.
+        await Assert.That(dispatchers.Count).IsEqualTo(2);
+
+        foreach (var (name, arms) in dispatchers)
+        {
+            await Assert.That(arms.Count).IsEqualTo(2).Because($"arms of {name}");
+
+            var derivedArm = arms.IndexOf("global::A.OrderPaid");
+            var baseArm = arms.IndexOf("global::A.OrderEvent");
+            await Assert.That(derivedArm).IsEqualTo(0).Because($"arms of {name}");
+            await Assert.That(baseArm).IsEqualTo(1).Because($"arms of {name}");
+            await Assert
+                .That(derivedArm)
+                .IsLessThan(baseArm)
+                .Because(
+                    $"{name} must emit the derived arm first; name order gives CS8120. "
+                        + $"Arms: [{string.Join(", ", arms)}]"
+                );
+        }
+    }
+
+    [Test]
+    public async Task EmittedDispatchers_IndependentOfDeclarationOrder()
+    {
+        // Determinism guard: depth plus an Ordinal FQN tie-break, so nothing about the emitted
+        // text may depend on the order declarations arrived in - otherwise incremental builds
+        // would see a different file on every run.
+        var (first, _) = RunGeneratorOn(ConcreteBaseHierarchySource);
+        var (second, _) = RunGeneratorOn(ConcreteBaseHierarchySourceReordered);
+
+        var firstSource = FindGeneratedSource(first, "MediatorEventDispatchers");
+        var secondSource = FindGeneratedSource(second, "MediatorEventDispatchers");
+        await Assert.That(firstSource).IsNotNull();
+        await Assert.That(secondSource).IsEqualTo(firstSource);
+    }
+
+    [Test]
+    public async Task GeneratedDispatchers_CompileWithoutCS8120()
+    {
+        // The defect measured on the compiler's verdict rather than on the arm text: before the
+        // fix this exact compilation carried CS8120 for BOTH bridges (4 errors, 2 unique).
+        var (_, output) = RunGeneratorOn(ConcreteBaseHierarchySource);
+        var errors = output
+            .GetDiagnostics()
+            .Where(static d => d.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+
+        var cs8120 = errors.Where(static d => d.Id == "CS8120").ToArray();
+        await Assert
+            .That(cs8120.Length)
+            .IsEqualTo(0)
+            .Because(
+                "a concrete base event must not make a derived arm unreachable; got: "
+                    + string.Join(" | ", cs8120.Select(static d => d.ToString()))
+            );
+
+        // Not just CS8120: the whole generated file must compile, so a future arm-ordering
+        // mistake cannot hide behind a different error id.
+        await Assert
+            .That(errors.Length)
+            .IsEqualTo(0)
+            .Because(
+                "the generated dispatchers must compile cleanly; got: "
+                    + string.Join(" | ", errors.Select(static d => d.ToString()))
+            );
+    }
+
+    [Test]
+    public async Task ConcreteBasePair_ReportsGeneratorDiagnosticNamingBothTypes()
+    {
+        // PMGEN002 exists so the shape reads as "these two of YOUR types share a bridge", not
+        // as CS8120 against a .g.cs line. One report per bridge that orders the pair.
+        var (driver, _) = RunGeneratorOn(ConcreteBaseHierarchySource);
+        var reported = driver
+            .GetRunResult()
+            .Diagnostics.Where(static d => d.Id == "PMGEN002")
+            .ToArray();
+
+        await Assert.That(reported.Length).IsEqualTo(2);
+        await Assert.That(reported.All(static d => d.Severity == DiagnosticSeverity.Info)).IsTrue();
+
+        foreach (var diagnostic in reported)
+        {
+            var message = diagnostic.GetMessage();
+            await Assert.That(message).Contains("global::A.OrderPaid");
+            await Assert.That(message).Contains("derives from 'global::A.OrderEvent'");
+            // The location is the user's own declaration, never a generated file.
+            await Assert.That(diagnostic.Location.IsInSource).IsTrue();
+            await Assert.That(diagnostic.Location.GetLineSpan().Path).DoesNotContain(".g.cs");
+        }
+    }
+
     private static MetadataReference[] GetMetadataReferences()
     {
         var trustedPlatformAssemblies = (
@@ -165,6 +386,25 @@ public sealed class GeneratorOutputTests
             MetadataReference.CreateFromFile(typeof(PicoMediator.Abs.IEvent).Assembly.Location)
         );
         refs.Add(MetadataReference.CreateFromFile(typeof(PicoDI.Abs.ISvcScope).Assembly.Location));
+        return [.. refs];
+    }
+
+    /// <summary>
+    /// References the runtime halves too (PicoMediator, PicoDI, PicoMediator.DI and everything in
+    /// the output directory), so a fixture compilation can be required to be clean END TO END -
+    /// the generated bridges and registrations reference those types, not only the .Abs pairs.
+    /// </summary>
+    private static MetadataReference[] GetMetadataReferencesWithMediatorRuntime()
+    {
+        var refs = GetMetadataReferences().ToList();
+        foreach (
+            var dll in Directory
+                .GetFiles(AppContext.BaseDirectory, "*.dll")
+                .OrderBy(static path => path, StringComparer.Ordinal)
+        )
+        {
+            refs.Add(MetadataReference.CreateFromFile(dll));
+        }
         return [.. refs];
     }
 }

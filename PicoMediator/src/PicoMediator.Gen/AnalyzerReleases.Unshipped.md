@@ -10,3 +10,4 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
+PMGEN002 | PicoMediator.Gen | Info | Derived event ordered before its concrete base in the generated dispatcher
