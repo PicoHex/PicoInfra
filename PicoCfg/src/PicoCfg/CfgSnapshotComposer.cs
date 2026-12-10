@@ -124,8 +124,26 @@ internal static class CfgSnapshotComposer
             return false;
         }
 
-        private ViewSlot[] ViewSlots() =>
-            LazyInitializer.EnsureInitialized(ref _caseInsensitiveViews, CreateViewSlots);
+        /// <summary>
+        /// The per-provider view slots, created on first use and published once.
+        /// </summary>
+        /// <remarks>
+        /// Not <c>LazyInitializer.EnsureInitialized(ref field, CreateViewSlots)</c>: the method group
+        /// is a delegate bound to <c>this</c>, so that spelling allocated a fresh delegate on every
+        /// call — and this method is called at the top of <see cref="TryGetValue"/>, which made every
+        /// single lookup through a composed root allocate, exact hits included, on the one path that
+        /// is supposed to be the cheap one (measured: 56 B per lookup, hit or miss, for a root built
+        /// from two format providers). A CAS publish allocates nothing after the first call.
+        /// </remarks>
+        private ViewSlot[] ViewSlots()
+        {
+            var views = Volatile.Read(ref _caseInsensitiveViews);
+            if (views is not null)
+                return views;
+
+            var built = CreateViewSlots();
+            return Interlocked.CompareExchange(ref _caseInsensitiveViews, built, null) ?? built;
+        }
 
         private ViewSlot[] CreateViewSlots()
         {

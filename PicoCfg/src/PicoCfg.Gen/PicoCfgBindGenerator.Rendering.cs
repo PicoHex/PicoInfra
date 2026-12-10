@@ -493,8 +493,14 @@ public sealed partial class PicoCfgBindGenerator
             true
         );
         var rawName = "__raw_" + property.Name;
-        var pathName = "__path_" + property.Name;
         var valueName = "__value_" + property.Name;
+        // The path is only ever READ by the conversion-failure throw, so it is emitted as an
+        // expression at that one site instead of as a local computed on every bind. Combined with
+        // TryGetValueIgnoreCase below, which builds the same path again internally, the old shape
+        // concatenated the section prefix twice per member per bind — two strings per member —
+        // to feed a diagnostic that a successful bind never prints.
+        var pathExpression =
+            "global::PicoCfg.CfgBindRuntime.CombinePath(section, " + propertyPathLiteral + ")";
         // In the inline (init-only) path the accumulator is pre-declared with the
         // property's nullable-aware type; the parse must target a separate local so
         // the emitted code never assigns a variable to itself (CS1717) and never
@@ -519,11 +525,6 @@ public sealed partial class PicoCfgBindGenerator
                 .AppendLine(";");
         }
 
-        sb.Append("        var ")
-            .Append(pathName)
-            .Append(" = global::PicoCfg.CfgBindRuntime.CombinePath(section, ")
-            .Append(propertyPathLiteral)
-            .AppendLine(");");
         sb.Append("        if (global::PicoCfg.CfgBindRuntime.TryGetValueIgnoreCase(cfg, section, ")
             .Append(propertyPathLiteral)
             .Append(", out var ")
@@ -555,7 +556,7 @@ public sealed partial class PicoCfgBindGenerator
                 property,
                 rawName,
                 parseName,
-                pathName,
+                pathExpression,
                 targetDisplay,
                 memberDisplay,
                 throwOnFailure,
@@ -575,7 +576,7 @@ public sealed partial class PicoCfgBindGenerator
                 property,
                 rawName,
                 parseName,
-                pathName,
+                pathExpression,
                 targetDisplay,
                 memberDisplay,
                 throwOnFailure,

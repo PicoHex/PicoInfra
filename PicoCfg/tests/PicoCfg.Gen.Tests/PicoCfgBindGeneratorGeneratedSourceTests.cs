@@ -35,9 +35,18 @@ public class PicoCfgBindGeneratorGeneratedSourceTests
             "private static global::AppSettings Bind_0",
             "private static bool TryBind_0",
             "private static void BindInto_0",
-            "global::PicoCfg.CfgBindRuntime.CombinePath(section, \"Name\")",
+            // The composed path is emitted where it is READ — the conversion-failure throw below —
+            // not as a per-member local, so the fragment is asserted on the member that can fail
+            // rather than on a string member that would only have discarded it.
+            "global::PicoCfg.CfgBindRuntime.CombinePath(section, \"Count\")",
             "global::PicoCfg.CfgBindRuntime.TryParseInt32(__raw_Count, out var __value_Count)"
         );
+
+        // A successful bind must not compose the section path at all: __path_<member> was built on
+        // every bind, for every member, to feed a diagnostic that only a failed conversion prints.
+        await Assert
+            .That(generatedSource.Contains("var __path_Name", StringComparison.Ordinal))
+            .IsFalse();
     }
 
     [Test]

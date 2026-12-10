@@ -53,7 +53,6 @@ internal sealed class CfgProviderState
         object? candidateVersionStamp
     )
     {
-        var fingerprint = ConfigDataComparer.ComputeFingerprint(values);
         CfgChangeSignal? changedSignal;
         lock (_syncRoot)
         {
@@ -62,10 +61,21 @@ internal sealed class CfgProviderState
             _hasAcceptedVersionStamp = true;
             _acceptedVersionStamp = candidateVersionStamp;
 
-            if (ConfigDataComparer.Equals(_snapshot, values, fingerprint))
+            // Compare the values themselves first, and hash only once the answer is "publish".
+            // The fingerprint is a full O(n) hash pass whose single use is the fast-mismatch
+            // pre-check the snapshot overload of Equals performs; the deep comparison below is
+            // authoritative anyway (it is what answers true). Computing it up front therefore
+            // charged every UNCHANGED reload — the common case, and the one where no snapshot is
+            // published and the hash is thrown away — an extra pass over every key, and made a
+            // first build hash a value set it had already established was not equal to the empty
+            // snapshot by count alone.
+            if (ConfigDataComparer.Equals(_snapshot.Values, values))
                 return false;
 
-            Volatile.Write(ref _snapshot, _snapshotFactory(values, fingerprint));
+            Volatile.Write(
+                ref _snapshot,
+                _snapshotFactory(values, ConfigDataComparer.ComputeFingerprint(values))
+            );
             changedSignal = _changeSignal;
             _changeSignal = _changeSignalFactory();
         }

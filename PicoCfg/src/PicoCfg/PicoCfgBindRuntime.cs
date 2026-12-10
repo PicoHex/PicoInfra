@@ -73,6 +73,20 @@ public static partial class CfgBindRuntime
         if (cfg.TryGetValue(path, out value))
             return true;
 
+        // Layer 2 is for a CUSTOM ICfg whose own lookup is case-sensitive — the case the remarks
+        // above describe. PicoCfg's own views already retry case-insensitively over the FULL key
+        // inside layer 1 (CfgSnapshot's lazily built index, CompositeCfgSnapshot's per-provider
+        // views, CfgSection's scoped scan), so for them layer 2 can only re-find what layer 1 just
+        // refused. What it costs to try anyway is a scan of every key in the view — and, when a
+        // section is in play, one filtered copy of the whole key set per miss. A missing optional
+        // member on a 1000-key section therefore cost ~140 us and ~140 KB before this check
+        // (measured; see PicoCfg/benchmarks), and nothing after it.
+        if (HasBuiltInIgnoreCaseFallback(cfg))
+        {
+            value = null;
+            return false;
+        }
+
         // Layer 2: fallback for non-snapshot ICfg implementations
         var scope = string.IsNullOrEmpty(section) ? cfg : cfg.GetSection(section);
         foreach (var (key, val) in scope.GetAll())
@@ -86,6 +100,83 @@ public static partial class CfgBindRuntime
 
         value = null;
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cfg"/>'s own <see cref="ICfg.TryGetValue"/> already resolves a key
+    /// whose casing differs, making <see cref="TryGetValueIgnoreCase"/>'s scan redundant.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A root is answered by the snapshot it currently publishes: a native
+    /// <see cref="CfgSnapshot"/> or a composed <c>CompositeCfgSnapshot</c> retries case-insensitively,
+    /// but a chained root publishes a <see cref="ChainedSnapshot"/>, whose target is an arbitrary
+    /// <see cref="ICfg"/> — so that one keeps the scan.
+    /// </para>
+    /// <para>
+    /// A <see cref="CfgSection"/> is NOT such a case by itself: a section inherits case-insensitivity
+    /// from its parent, so whether it covers a casing mismatch has to be asked of the parent rather
+    /// than assumed. Answering "yes" unconditionally skipped the only step that could resolve a
+    /// section over a root, because <see cref="CfgSection"/>'s own fallback and layer 2 do not have
+    /// the same reach — see <see cref="SectionResolvesCaseInsensitively"/>.
+    /// </para>
+    /// </remarks>
+    private static bool HasBuiltInIgnoreCaseFallback(ICfg cfg) =>
+        cfg switch
+        {
+            CfgSection section => SectionResolvesCaseInsensitively(section),
+            CfgSnapshot => true,
+            CfgSnapshotComposer.CompositeCfgSnapshot => true,
+            IInternalCfgRootSnapshotAccessor rootAccessor => rootAccessor.CurrentSnapshot
+                is CfgSnapshot
+                    or CfgSnapshotComposer.CompositeCfgSnapshot,
+            _ => false,
+        };
+
+    /// <summary>
+    /// Whether a <see cref="CfgSection"/>'s own <see cref="ICfg.TryGetValue"/> already covers a key
+    /// whose casing differs, so that layer 2's section-scoped scan would only re-find it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="CfgSection"/>'s own fallback is a relative-key scan over <c>TryGetAll(parent)</c>,
+    /// and that helper answers only for a parent that is an <see cref="ICfgSnapshot"/> or another
+    /// <see cref="CfgSection"/> — it returns <see langword="null"/> for a <see cref="CfgRoot"/>. That
+    /// is narrower than layer 2, whose
+    /// <see cref="PicoCfg.Extensions.CfgEnumerationExtensions.GetAll(ICfg)"/> also understands
+    /// <see cref="IInternalCfgRootSnapshotAccessor"/>. That gap is the whole point:
+    /// <c>root.GetSection("Sec")</c> is a section whose parent is a root, so layer 1 cannot scan a
+    /// relative key AND layer 2 can — which is why skipping layer 2 for every section lost the
+    /// case-mismatched key over a chained root, a custom snapshot and the JSON provider alike.
+    /// </para>
+    /// <para>
+    /// So the section may only be short-circuited when its own lookup really is equivalent:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>
+    /// the chain bottoms out at an <see cref="ICfgSnapshot"/>, and the section's own scan runs over
+    /// that snapshot's key set — the same set layer 2 would filter;
+    /// </item>
+    /// <item>
+    /// the chain bottoms out at a root publishing a native/composed snapshot, whose lookup retries
+    /// case-insensitively over the FULL key. That is equivalent to layer 2's prefix-strip-then-compare:
+    /// the prefix has a fixed length, so two keys match ignoring case iff their remainders do.
+    /// </item>
+    /// </list>
+    /// <para>
+    /// Anything else — a root publishing a <see cref="ChainedSnapshot"/> or a custom
+    /// <see cref="ICfgSnapshot"/>, or a foreign <see cref="ICfg"/> — keeps the scan, which is what the
+    /// pre-change code did. Walking the chain allocates nothing and touches no key.
+    /// </para>
+    /// </remarks>
+    private static bool SectionResolvesCaseInsensitively(CfgSection section)
+    {
+        // A nested section delegates through its parent section, so unwrap to the real parent first.
+        var parent = section.Parent;
+        while (parent is CfgSection outer)
+            parent = outer.Parent;
+
+        return parent is ICfgSnapshot || HasBuiltInIgnoreCaseFallback(parent);
     }
 
     /// <summary>Creates a <see cref="FormatException"/> describing a configuration value conversion failure.</summary>
