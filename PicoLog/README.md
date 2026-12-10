@@ -146,8 +146,13 @@ Each has a `FormattableString` overload for deferred formatting and an `EventId`
 ## Message Templates
 
 ```csharp
-// FormattableString — template and arguments preserved for deferred formatting
+// WRONG for deferral: this binds to Info(string), so the interpolated string is built at
+// the call site even when the level is filtered and the entry is dropped.
 logger.Info($"Processing order {orderId} for {customer}");
+
+// Deferred: the cast selects the FormattableString overload, so the template and its
+// arguments travel unsplit and are formatted only if the entry is actually emitted.
+logger.Info((FormattableString)$"Processing order {orderId} for {customer}");
 
 // Structured properties — explicit key-value pairs
 logger.LogStructured(LogLevel.Error, "Payment failed",
