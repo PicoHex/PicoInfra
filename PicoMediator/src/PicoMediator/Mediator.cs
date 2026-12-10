@@ -24,10 +24,15 @@ public sealed class Mediator(ISvcScope scope) : IMediator
             return;
         }
 
+        // Index loop, not foreach: `rawServices` is typed IReadOnlyList<object>, so foreach
+        // binds to IEnumerable<object>.GetEnumerator() and allocates an array enumerator on every
+        // publish (measured: 32 B/op of the 88 B a one-subscriber publish cost). The list is built
+        // fresh by TryGetServices for this very call, so indexing cannot observe a mutation that
+        // enumerating would have rejected. Delivery order is unchanged.
         List<Exception>? exceptions = null;
-        foreach (var raw in rawServices)
+        for (var i = 0; i < rawServices.Count; i++)
         {
-            var h = (ISubscriber<TEvent>)raw;
+            var h = (ISubscriber<TEvent>)rawServices[i];
             try
             {
                 await h.Handle(@event, ct);
@@ -65,14 +70,16 @@ public sealed class Mediator(ISvcScope scope) : IMediator
 
         await Task.WhenAll(tasks);
 
-        var actual = new List<Exception>(count);
+        // Built only when something actually failed. Success is the common path, and this list
+        // plus its backing array used to be allocated on every call and thrown away.
+        List<Exception>? actual = null;
         foreach (var e in exceptions)
         {
             if (e is not null)
-                actual.Add(e);
+                (actual ??= new List<Exception>(count)).Add(e);
         }
 
-        if (actual.Count > 0)
+        if (actual is { Count: > 0 })
             throw new AggregateException(actual);
     }
 

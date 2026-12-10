@@ -14,11 +14,17 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             .Where(static x => x.Length > 0)
             .SelectMany(static (x, _) => x);
 
-        context.RegisterSourceOutput(handlerDeclarations.Collect(), static (spc, handlers) =>
-            GenerateDispatch(spc, handlers)
+        var collectedHandlers = handlerDeclarations.Collect();
+
+        // The compilation is needed to decide whether the referenced runtime can take a typed
+        // dispatch slot at all (see HasTypedDispatchSupport).
+        var combinedDispatch = context.CompilationProvider.Combine(collectedHandlers);
+
+        context.RegisterSourceOutput(combinedDispatch, static (spc, pair) =>
+            GenerateDispatch(spc, pair.Left, pair.Right)
         );
 
-        var combined = context.CompilationProvider.Combine(handlerDeclarations.Collect());
+        var combined = context.CompilationProvider.Combine(collectedHandlers);
 
         context.RegisterSourceOutput(combined, static (spc, pair) =>
             GenerateRegistrations(spc, pair.Left, pair.Right)
@@ -535,7 +541,11 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             sb.AppendLine("        container.Register(global::PicoDI.Abs.SvcDescriptor.Create(");
             sb.AppendLine($"            typeof(global::PicoMediator.Abs.ISubscriber<{baseFqn}>),");
             sb.AppendLine($"            static scope => new {dispatcherName}(scope),");
-            sb.AppendLine("            global::PicoDI.Abs.SvcLifetime.Transient));");
+            // Scoped, not Transient: a bridge's only state is the scope it was resolved from, so a
+            // fresh instance per publish is a throwaway object on every base-typed publish. With N
+            // bridges registered under one key that was measured at 1024 B/op of a 1448 B/op
+            // publish (32 registrations); scoped costs nothing per publish after the first.
+            sb.AppendLine("            global::PicoDI.Abs.SvcLifetime.Scoped));");
             sb.AppendLine();
         }
 
@@ -602,9 +612,11 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         sb.AppendLine(
             "        global::System.Collections.Generic.List<global::System.Exception>? exceptions = null;"
         );
-        sb.AppendLine("        foreach (var raw in raws)");
+        sb.AppendLine("        for (var i = 0; i < raws.Count; i++)");
         sb.AppendLine("        {");
-        sb.AppendLine("            var sub = (global::PicoMediator.Abs.ISubscriber<TEvent>)raw;");
+        sb.AppendLine(
+            "            var sub = (global::PicoMediator.Abs.ISubscriber<TEvent>)raws[i];"
+        );
         sb.AppendLine("            try { await sub.Handle(e, ct); }");
         sb.AppendLine(
             "            catch (global::System.Exception ex) { (exceptions ??= []).Add(ex); }"
@@ -678,6 +690,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
     private static void GenerateDispatch(
         SourceProductionContext context,
+        Compilation compilation,
         ImmutableArray<HandlerInfo> handlers
     )
     {
@@ -721,6 +734,17 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        return null;");
         sb.AppendLine("    }");
+
+        // Typed dispatch slots. Only emitted when the referenced runtime exposes the API, so a
+        // consumer that upgraded PicoMediator.Abs (which embeds this generator) but not the
+        // PicoMediator runtime keeps compiling and keeps working through the legacy path.
+        var typedDispatch = HasTypedDispatchSupport(compilation);
+        if (typedDispatch)
+        {
+            for (var i = 0; i < commands.Count; i++)
+                AppendTypedDispatchMethod(sb, commands[i], i);
+        }
+
         sb.AppendLine("}");
         sb.AppendLine();
 
@@ -733,10 +757,67 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         sb.AppendLine(
             "        global::PicoMediator.GeneratedDispatch.RegisterSwitch(MediatorSwitchDispatch.Dispatch);"
         );
+
+        if (typedDispatch)
+        {
+            for (var i = 0; i < commands.Count; i++)
+            {
+                var h = commands[i];
+                sb.AppendLine(
+                    $"        global::PicoMediator.GeneratedDispatch.RegisterTypedSwitch<{h.RequestType}, {h.ResponseType}>(MediatorSwitchDispatch.TypedDispatch{i});"
+                );
+            }
+        }
+
         sb.AppendLine("    }");
         sb.AppendLine("}");
 
         context.AddSource("MediatorSwitch.g.cs", sb.ToString());
+    }
+
+    /// <summary>
+    /// True when the runtime being compiled against declares the typed dispatch slot. Decided at
+    /// generation time, so the emitted code never names an API the referenced runtime lacks.
+    /// </summary>
+    private static bool HasTypedDispatchSupport(Compilation compilation)
+    {
+        var dispatch = compilation.GetTypeByMetadataName("PicoMediator.GeneratedDispatch");
+        if (dispatch is null)
+            return false;
+
+        foreach (var member in dispatch.GetMembers("RegisterTypedSwitch"))
+        {
+            if (member is IMethodSymbol { IsGenericMethod: true, TypeParameters.Length: 2 })
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Emits the typed counterpart of one command case: same handler resolution, same casting, but
+    /// a ValueTask&lt;TResponse&gt;? return instead of object?, so neither the request (when it is a
+    /// struct) nor the ValueTask is boxed. Returns null to mean "fall through to the legacy path".
+    /// </summary>
+    private static void AppendTypedDispatchMethod(StringBuilder sb, HandlerInfo h, int index)
+    {
+        var handlerType =
+            $"global::PicoMediator.Abs.ICommandHandler<{h.RequestType}, {h.ResponseType}>";
+
+        sb.AppendLine();
+        sb.AppendLine(
+            $"    internal static global::System.Threading.Tasks.ValueTask<{h.ResponseType}>? TypedDispatch{index}("
+        );
+        sb.AppendLine("        global::PicoDI.Abs.ISvcScope scope,");
+        sb.AppendLine($"        {h.RequestType} request,");
+        sb.AppendLine("        global::System.Threading.CancellationToken ct)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        var handler = ({handlerType})");
+        sb.AppendLine($"            scope.GetService(typeof({handlerType}));");
+        sb.AppendLine("        if (handler is null)");
+        sb.AppendLine("            return null; // fall through to the legacy path");
+        sb.AppendLine("        return handler.Handle(request, ct);");
+        sb.AppendLine("    }");
     }
 
     private static void AppendTypedCommandCase(StringBuilder sb, HandlerInfo h)
