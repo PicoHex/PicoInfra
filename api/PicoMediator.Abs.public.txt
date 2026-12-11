@@ -1,7 +1,9 @@
 I:PicoMediator.Abs.ICommand`1 : PicoMediator.Abs.IMessage
 I:PicoMediator.Abs.IEvent : PicoMediator.Abs.IMessage
+I:PicoMediator.Abs.IEvent : PicoMediator.Abs.INotification
 I:PicoMediator.Abs.IMediator : PicoMediator.Abs.IPublisher
 I:PicoMediator.Abs.IMediator : PicoMediator.Abs.IRequester
+I:PicoMediator.Abs.INotification : PicoMediator.Abs.IMessage
 M:PicoMediator.Abs.ICommandHandler`2.Handle(TCommand command, System.Threading.CancellationToken ct = null) : System.Threading.Tasks.ValueTask`1<TResponse> abstract
 M:PicoMediator.Abs.IPublisher.PublishParallel``1(TEvent event, System.Threading.CancellationToken ct = null) : System.Threading.Tasks.ValueTask abstract
 M:PicoMediator.Abs.IPublisher.Publish``1(TEvent event, System.Threading.CancellationToken ct = null) : System.Threading.Tasks.ValueTask abstract
@@ -12,6 +14,7 @@ T:interface PicoMediator.Abs.ICommand`1
 T:interface PicoMediator.Abs.IEvent
 T:interface PicoMediator.Abs.IMediator
 T:interface PicoMediator.Abs.IMessage
+T:interface PicoMediator.Abs.INotification
 T:interface PicoMediator.Abs.IPublisher
 T:interface PicoMediator.Abs.IRequester
 T:interface PicoMediator.Abs.ISubscriber`1
