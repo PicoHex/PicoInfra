@@ -53,12 +53,17 @@ public sealed class PingHandler : ICommandHandler<Ping, string>
 
 PicoMediator follows the ZeroMQ-inspired principle: **interaction patterns are atomic primitives encoded by the type system**.
 
-| Pattern | ZeroMQ | C# Type | Cardinality | Response |
-|---------|--------|---------|:---:|:---:|
-| Command | REQ/REP | `ICommand<TResponse>` | 1:1 | Yes |
-| Event | PUB/SUB | `IEvent` | 1:N | No |
+| Pattern | ZeroMQ | C# Type | Cardinality | Response | Durable? |
+|---------|--------|---------|:---:|:---:|:---:|
+| Command | REQ/REP | `ICommand<TResponse>` | 1:1 | Yes | No |
+| Notification | PUB/SUB | `INotification` | 1:N | No | Not promised |
+| Event | PUB/SUB | `IEvent` | 1:N | No | Consumer decides |
 
-Both derive from `IMessage`. No `IQuery` split — a query is a command whose result is a read. Define your own via interface inheritance if needed:
+All three derive from `IMessage`, and `IEvent : INotification` — **every event is a notification, not every notification is a fact**. Reach for `INotification` when you are broadcasting a signal that is not a fact (progress, an envelope, a cache hint); reach for `IEvent` when you mean something that happened.
+
+**The mediator routes; it does not store.** The `Durable?` column describes what a consumer may do with the type — it is never a guarantee this library makes. Nothing here orders, persists or replays.
+
+No `IQuery` split — a query is a command whose result is a read. Define your own via interface inheritance if needed:
 
 ```csharp
 public interface IQuery<T> : ICommand<T> { }
@@ -109,8 +114,8 @@ await mediator.Publish(new OrderCreated(id, item));
 ### Base-Type Publish
 
 Publishing through a base-typed variable reaches concrete subscribers via
-generated bridge subscribers (`PicoMediator.Gen` scans all `IEvent`
-implementations and their inheritance; `AddPicoMediator()` registers one
+generated bridge subscribers (`PicoMediator.Gen` scans all `INotification`
+implementations — `IEvent` included, since it derives from it — and their inheritance; `AddPicoMediator()` registers one
 bridge per non-concrete base type):
 
 ```csharp

@@ -277,10 +277,15 @@ var user = await mediator.Send<GetUser, User>(new GetUser(1));
 **Architecture from source:**
 
 - **Protocol separation** — `IRequester` (Send only), `IPublisher` (Publish/PublishParallel only), `IMediator` (both). Prevents orchestration-layer pollution in domain code.
-- **Protocol markers** — `ICommand<TResponse>` (1:1), `IEvent` (1:N).
+- **Protocol markers** — `ICommand<TResponse>` (1:1), `INotification` (1:N broadcast, no durability
+  promise), `IEvent : INotification` (1:N, a fact that happened). The mediator routes; it never stores,
+  so an event's "durability" is whatever the consumer does with it.
 - **`GeneratedDispatch`** — Static registry of switch dispatch functions registered via `ModuleInitializer`. Tries each registered switch in order; falls through to DI resolution.
 - **`MediatorGenerator` (`PicoMediator.Gen`):**
   - Scans for `ICommandHandler<TCommand, TResponse>` / `ISubscriber<TEvent>` implementations
+  - Discovery is keyed on **`INotification`**, so a type that is only a notification — not an event —
+    is dispatched too; base-type bridges are emitted for every interface in the chain that has
+    concrete implementors, which is why the count follows your own hierarchy
   - Emits a `MediatorSwitchDispatch` class with a type-switch over all request types
   - Registers via `GeneratedDispatch.RegisterSwitch()` in a `ModuleInitializer`
   - Compile-time dispatch avoids `IMediator.Send<T>` boxing overhead on the hot path
