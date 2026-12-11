@@ -294,8 +294,10 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             return null; // type parameters and unresolved types are skipped
 
         var isEventFamily =
-            named.ToDisplayString() == "PicoMediator.Abs.IEvent"
-            || named.AllInterfaces.Any(i => i.ToDisplayString() == "PicoMediator.Abs.IEvent");
+            named.ToDisplayString() == "PicoMediator.Abs.INotification"
+            || named.AllInterfaces.Any(i =>
+                i.ToDisplayString() == "PicoMediator.Abs.INotification"
+            );
         if (!isEventFamily)
             return null; // not an event publish (e.g. ICommand) — no diagnostic
 
@@ -345,7 +347,11 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         // parameter, and Forward<TEvent> handles struct TEvent.
         if (typeSymbol.TypeKind is not (TypeKind.Class or TypeKind.Struct))
             return null;
-        if (!typeSymbol.AllInterfaces.Any(i => i.ToDisplayString() == "PicoMediator.Abs.IEvent"))
+        if (
+            !typeSymbol.AllInterfaces.Any(i =>
+                i.ToDisplayString() == "PicoMediator.Abs.INotification"
+            )
+        )
             return null;
 
         return typeSymbol;
@@ -454,12 +460,12 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         // interfaces in the chain (including IEvent itself)
         foreach (var i in e.AllInterfaces)
         {
-            if (i.ToDisplayString() == "PicoMediator.Abs.IEvent")
+            if (i.ToDisplayString() == "PicoMediator.Abs.INotification")
             {
                 yield return i;
                 continue;
             }
-            if (i.AllInterfaces.Any(x => x.ToDisplayString() == "PicoMediator.Abs.IEvent"))
+            if (i.AllInterfaces.Any(x => x.ToDisplayString() == "PicoMediator.Abs.INotification"))
                 yield return i;
         }
 
@@ -472,7 +478,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         {
             if (
                 b.IsAbstract
-                && b.AllInterfaces.Any(x => x.ToDisplayString() == "PicoMediator.Abs.IEvent")
+                && b.AllInterfaces.Any(x => x.ToDisplayString() == "PicoMediator.Abs.INotification")
             )
                 yield return b;
         }
@@ -607,7 +613,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         sb.AppendLine("        global::System.Collections.Generic.IReadOnlyList<object> raws,");
         sb.AppendLine("        TEvent e,");
         sb.AppendLine("        global::System.Threading.CancellationToken ct)");
-        sb.AppendLine("        where TEvent : global::PicoMediator.Abs.IEvent");
+        sb.AppendLine("        where TEvent : global::PicoMediator.Abs.INotification");
         sb.AppendLine("    {");
         sb.AppendLine(
             "        global::System.Collections.Generic.List<global::System.Exception>? exceptions = null;"

@@ -10,8 +10,17 @@ public interface IMessage { }
 /// PicoDI.Abs.VoidResult as the response type.</summary>
 public interface ICommand<TResponse> : IMessage { }
 
+/// <summary>PUB — a signal that is broadcast 1:N with no response. It carries no promise of
+/// persistence, ordering or replay; those belong to whatever a consumer does with it.</summary>
+public interface INotification : IMessage { }
+
 /// <summary>PUB — a fact that has already happened. 1:N, no response.</summary>
-public interface IEvent : IMessage { }
+/// <remarks>
+/// A narrowing of <see cref="INotification"/>: every event is a notification, not every notification
+/// is a fact. Persisting one is the consumer's decision, not this library's - the mediator routes,
+/// it does not store, so nothing here may be read as a durability guarantee.
+/// </remarks>
+public interface IEvent : INotification { }
 
 // ── Handler contracts (pattern vocabulary) ──
 
@@ -24,7 +33,7 @@ public interface ICommandHandler<TCommand, TResponse>
 
 /// <summary>SUB — handles one event type. 1:N protocol.</summary>
 public interface ISubscriber<in TEvent>
-    where TEvent : IEvent
+    where TEvent : INotification
 {
     ValueTask Handle(TEvent @event, CancellationToken ct = default);
 }
@@ -42,10 +51,10 @@ public interface IRequester
 public interface IPublisher
 {
     ValueTask Publish<TEvent>(TEvent @event, CancellationToken ct = default)
-        where TEvent : IEvent;
+        where TEvent : INotification;
 
     ValueTask PublishParallel<TEvent>(TEvent @event, CancellationToken ct = default)
-        where TEvent : IEvent;
+        where TEvent : INotification;
 }
 
 /// <summary>Combined REQ + PUB socket. Orchestration-level code only.</summary>

@@ -217,6 +217,66 @@ public sealed class GeneratorOutputTests
     /// text + generator diagnostics) together with the resulting compilation (compiler
     /// diagnostics on the generated code).
     /// </summary>
+    // ── Notification taxonomy (INotification root) ──
+    //
+    // Discovery used to key on IEvent alone. Widening the constraints to INotification without
+    // widening this predicate is a SILENT failure: a type that implements only INotification gets
+    // no bridge, no registration and no diagnostic - a publish that reaches nobody, with a clean
+    // build. These two tests are the guard, and they are deliberately paired: the first would pass
+    // if discovery keyed on INotification, the second would pass if it still keyed on IEvent. Only
+    // together do they pin "INotification is the key and IEvent is still covered by it".
+
+    [Test]
+    public async Task NotificationOnlyType_IsDiscoveredAndBridged()
+    {
+        var (driver, _) = RunGeneratorOn(
+            """
+            using PicoMediator.Abs;
+            namespace N;
+            public interface IEnvelope : INotification { }
+            public sealed record EnvelopeA(int V) : IEnvelope;
+            public sealed class EnvSub : ISubscriber<IEnvelope>
+            {
+                public System.Threading.Tasks.ValueTask Handle(
+                    IEnvelope e, System.Threading.CancellationToken ct) => default;
+            }
+            """
+        );
+
+        var bridges = FindGeneratedSource(driver, "MediatorEventDispatchers");
+        await Assert.That(bridges).IsNotNull();
+        await Assert
+            .That(bridges!)
+            .Contains("EventDispatcher_globalN_IEnvelope")
+            .Because("a type reachable only through INotification must still be dispatched");
+    }
+
+    [Test]
+    public async Task EventType_IsStillDiscoveredAndBridged()
+    {
+        var (driver, _) = RunGeneratorOn(
+            """
+            using PicoMediator.Abs;
+            namespace N;
+            public sealed record OrderPlaced(int V) : IEvent;
+            public sealed class OrderSub : ISubscriber<OrderPlaced>
+            {
+                public System.Threading.Tasks.ValueTask Handle(
+                    OrderPlaced e, System.Threading.CancellationToken ct) => default;
+            }
+            """
+        );
+
+        var bridges = FindGeneratedSource(driver, "MediatorEventDispatchers");
+        await Assert.That(bridges).IsNotNull();
+        // IEvent : INotification, so both keys carry a bridge; asserting both is what proves the
+        // widening did not replace the old path with the new one.
+        await Assert.That(bridges!).Contains("EventDispatcher_globalPicoMediator_Abs_IEvent");
+        await Assert
+            .That(bridges!)
+            .Contains("EventDispatcher_globalPicoMediator_Abs_INotification");
+    }
+
     private static (GeneratorDriver Driver, Compilation Output) RunGeneratorOn(string source)
     {
         var inputTree = CSharpSyntaxTree.ParseText(source, ParseOptions);
@@ -279,9 +339,10 @@ public sealed class GeneratorOutputTests
 
         var dispatchers = ExtractDispatcherArms(bridges!);
 
-        // OrderPaid : OrderEvent : IDomainEvent : IEvent, so BOTH base keys reach both concrete
-        // types - the pair has to be ordered twice, not once.
-        await Assert.That(dispatchers.Count).IsEqualTo(2);
+        // OrderPaid : OrderEvent : IDomainEvent : IEvent : INotification - every interface in the
+        // chain with concrete implementors gets its own bridge, so THREE base keys reach both
+        // concrete types and the pair has to be ordered three times, not once.
+        await Assert.That(dispatchers.Count).IsEqualTo(3);
 
         foreach (var (name, arms) in dispatchers)
         {
@@ -351,14 +412,15 @@ public sealed class GeneratorOutputTests
     public async Task ConcreteBasePair_ReportsGeneratorDiagnosticNamingBothTypes()
     {
         // PMGEN002 exists so the shape reads as "these two of YOUR types share a bridge", not
-        // as CS8120 against a .g.cs line. One report per bridge that orders the pair.
+        // as CS8120 against a .g.cs line. One report per bridge that orders the pair - three
+        // bridges since INotification joined the chain as the root.
         var (driver, _) = RunGeneratorOn(ConcreteBaseHierarchySource);
         var reported = driver
             .GetRunResult()
             .Diagnostics.Where(static d => d.Id == "PMGEN002")
             .ToArray();
 
-        await Assert.That(reported.Length).IsEqualTo(2);
+        await Assert.That(reported.Length).IsEqualTo(3);
         await Assert.That(reported.All(static d => d.Severity == DiagnosticSeverity.Info)).IsTrue();
 
         foreach (var diagnostic in reported)

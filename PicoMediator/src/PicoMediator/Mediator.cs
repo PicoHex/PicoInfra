@@ -16,7 +16,7 @@ public sealed class Mediator(ISvcScope scope) : IMediator
         GeneratedDispatch.Send<TCommand, TResponse>(scope, command, ct);
 
     public async ValueTask Publish<TEvent>(TEvent @event, CancellationToken ct = default)
-        where TEvent : IEvent
+        where TEvent : INotification
     {
         if (!scope.TryGetServices(typeof(ISubscriber<TEvent>), out var rawServices))
         {
@@ -49,7 +49,7 @@ public sealed class Mediator(ISvcScope scope) : IMediator
     }
 
     public async ValueTask PublishParallel<TEvent>(TEvent @event, CancellationToken ct = default)
-        where TEvent : IEvent
+        where TEvent : INotification
     {
         if (!scope.TryGetServices(typeof(ISubscriber<TEvent>), out var rawServices))
         {
@@ -90,7 +90,7 @@ public sealed class Mediator(ISvcScope scope) : IMediator
         Exception?[] exceptions,
         int index
     )
-        where TEvent : IEvent
+        where TEvent : INotification
     {
         try
         {
