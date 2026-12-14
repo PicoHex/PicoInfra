@@ -7,6 +7,16 @@ public sealed class LogEntry
     public string? Category { get; set; }
     public string? Message { get; set; }
     public Exception? Exception { get; set; }
+
+    /// <summary>
+    /// The active scopes at the moment the entry was created, outermost first.
+    /// </summary>
+    /// <remarks>
+    /// READ-ONLY, and additionally shared: every entry logged while the same scope is active
+    /// carries the <b>same</b> list instance (it is built once per scope, not once per entry), so a
+    /// sink that writes into it corrupts the scopes of the entries around it. Formatting must only
+    /// read. This is what lets a log call inside a scope allocate nothing for its scopes.
+    /// </remarks>
     public IReadOnlyList<object>? Scopes { get; set; }
     public IReadOnlyList<KeyValuePair<string, object?>>? Properties { get; set; }
     public string? MessageTemplate { get; set; }
