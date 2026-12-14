@@ -79,7 +79,13 @@ public sealed partial class SvcScope : ISvcScope
     // Lazily initialized — most scopes never resolve transient IDisposable/IAsyncDisposable services.
     private ConcurrentQueue<object>? _trackedTransients;
 
-    private readonly TrackedScopeList _childScopes = new();
+    // Child-scope tracking, allocated on the FIRST child scope. Most scopes never create one (a
+    // per-request scope resolves services and is disposed), and the eagerly created list cost two
+    // allocations per scope — the list and the Lock inside it, 56 B of the 296 B a
+    // CreateScope/DisposeAsync pair measured — for a collection that stayed empty for its whole
+    // life. Whoever creates a child uses the value EnsureInitialized RETURNS, never the field: a
+    // racing thread may have built its own copy, and only the published one is the tracker.
+    private TrackedScopeList? _childScopes;
 
     internal SvcContainer? OwningContainer;
     internal SvcScope? ParentScope;

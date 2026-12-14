@@ -27,6 +27,13 @@ public class AdditionalBugFixRegressionTests
             "_childScopes",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
         )!;
+        // The tracker is allocated on the FIRST child scope (a per-request scope that never
+        // creates one no longer pays for the list plus its lock — 56 B of the create/dispose
+        // pair). Create a seed child so the field holds a live list to seal, which is the state
+        // the eagerly created field used to guarantee, then dispose it so the list is empty again.
+        if (childScopesField.GetValue(parent) is null)
+            await parent.CreateScope().DisposeAsync();
+
         var list = childScopesField.GetValue(parent)!;
         list.GetType()
             .GetMethod(

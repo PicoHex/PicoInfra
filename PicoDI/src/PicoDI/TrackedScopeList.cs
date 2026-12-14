@@ -12,6 +12,33 @@ internal sealed class TrackedScopeList
     private bool _sealed;
 
     /// <summary>
+    /// A sealed, empty tracker, shared by every scope that is disposed without ever having created
+    /// a child scope.
+    /// </summary>
+    /// <remarks>
+    /// The tracker is only allocated when a scope actually creates a child (see
+    /// <c>SvcScope._childScopes</c>), which saves the list and its lock — 56 B of the 296 B a
+    /// scope create/dispose pair measured — on the per-request scope that never does.
+    /// <para>
+    /// But "no child was ever created" must not become "the seal has nowhere to live": the
+    /// disposal path publishes THIS instance into the field when it is still empty, so
+    /// <see cref="AddToHead"/> keeps throwing <see cref="ObjectDisposedException"/> for a
+    /// <c>CreateScope</c> that already passed its <c>ThrowIfDisposed</c> guard and would otherwise
+    /// build a fresh, unsealed tracker and add a child nobody will ever dispose. The seal lives in
+    /// the object, under this object's lock, which is what closes that window; a flag on the scope
+    /// would be check-then-act and would re-open it. Sharing one instance is safe because a sealed
+    /// tracker holds nothing: every operation either throws or is a no-op.
+    /// </para>
+    /// </remarks>
+    internal static TrackedScopeList Sealed { get; } = CreateSealed();
+
+    private static TrackedScopeList CreateSealed()
+    {
+        var list = new TrackedScopeList { _sealed = true };
+        return list;
+    }
+
+    /// <summary>
     /// Inserts <paramref name="scope"/> at the head of the list.
     /// Caller is responsible for setting <see cref="SvcScope.OwningContainer"/> or
     /// <see cref="SvcScope.ParentScope"/> before calling this method.

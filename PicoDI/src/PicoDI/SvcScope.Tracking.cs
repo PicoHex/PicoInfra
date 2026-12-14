@@ -14,7 +14,9 @@ public sealed partial class SvcScope
 
         try
         {
-            _childScopes.AddToHead(childScope, nameof(SvcScope));
+            LazyInitializer
+                .EnsureInitialized(ref _childScopes)
+                .AddToHead(childScope, nameof(SvcScope));
         }
         catch (ObjectDisposedException)
         {
@@ -53,11 +55,19 @@ public sealed partial class SvcScope
         if (!ReferenceEquals(child.ParentScope, this))
             return;
 
-        _childScopes.Remove(child);
+        // Null means no child scope was ever created here, so there is nothing to unlink.
+        _childScopes?.Remove(child);
     }
 
     private List<SvcScope> DetachAllChildScopes()
     {
-        return _childScopes.DrainAll();
+        // Publish the shared sealed tracker when no child scope was ever created, then drain
+        // whatever ended up in the field: a CreateScope racing this disposal either added its
+        // child to a real tracker (drained here) or finds the sealed one and throws in AddToHead,
+        // which is what gets its orphan disposed. See TrackedScopeList.Sealed.
+        var tracker = Interlocked.CompareExchange(ref _childScopes, TrackedScopeList.Sealed, null)
+            ?? TrackedScopeList.Sealed;
+
+        return tracker.DrainAll();
     }
 }
