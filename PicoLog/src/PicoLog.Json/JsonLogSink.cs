@@ -150,8 +150,12 @@ public sealed class JsonLogSink : ILogSink, IFlushableLogSink
         {
             jw.WritePropertyName("Properties");
             jw.WriteStartObject();
-            foreach (var prop in entry.Properties)
-                WriteProperty(ref jw, prop.Key, FormatValue(prop.Value));
+            for (var i = 0; i < entry.Properties.Count; i++)
+                WriteProperty(
+                    ref jw,
+                    entry.Properties[i].Key,
+                    FormatValue(entry.Properties[i].Value)
+                );
             jw.WriteEndObject();
         }
 
@@ -159,8 +163,12 @@ public sealed class JsonLogSink : ILogSink, IFlushableLogSink
         {
             jw.WritePropertyName("ScopeProperties");
             jw.WriteStartObject();
-            foreach (var prop in entry.ScopeProperties)
-                WriteProperty(ref jw, prop.Key, FormatValue(prop.Value));
+            for (var i = 0; i < entry.ScopeProperties.Count; i++)
+                WriteProperty(
+                    ref jw,
+                    entry.ScopeProperties[i].Key,
+                    FormatValue(entry.ScopeProperties[i].Value)
+                );
             jw.WriteEndObject();
         }
 

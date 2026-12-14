@@ -430,13 +430,19 @@ public sealed class SeqSink : IBatchingLogSink, IFlushableLogSink
 
         if (entry.Properties is { Count: > 0 })
         {
-            foreach (var prop in entry.Properties)
+            // Index loop, not foreach: `entry.Properties` is typed IReadOnlyList, so foreach binds
+            // to IEnumerable<T>.GetEnumerator() and allocates an enumerator on every entry that
+            // carries properties. Measured in JsonLogSink — the identical loop shape — at 48 B of
+            // a 512 B line with four properties; this sink's own figure is not measured (it needs
+            // a live Seq endpoint), so the change here is the same edit, not the same claim.
+            var properties = entry.Properties;
+            for (var i = 0; i < properties.Count; i++)
             {
                 // The name arrives as UTF-16 text, so it goes through the char overload and
                 // never pays a UTF-8 encode of its own; the value is stringified exactly as
                 // before (current culture, "null" for a null value).
-                writer.WritePropertyName(prop.Key);
-                writer.WriteString(prop.Value?.ToString() ?? "null");
+                writer.WritePropertyName(properties[i].Key);
+                writer.WriteString(properties[i].Value?.ToString() ?? "null");
             }
         }
 
