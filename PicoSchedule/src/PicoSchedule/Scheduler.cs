@@ -19,6 +19,18 @@ public sealed class Scheduler
     // (no ring overflow, no hierarchy needed).
     private readonly SortedDictionary<long, List<JobEntry>> _wheel = new();
 
+    /// <summary>Smallest slot key on the wheel, or null when that is UNKNOWN —
+    /// either the wheel is empty or the slot this named has just been emptied.
+    /// A hint, never an authority: null means "must scan", and every write to the
+    /// wheel keeps a non-null value true (<see cref="AddToSlot"/> lowers it,
+    /// <see cref="RemoveFromSlot"/> forgets it when it names the cleared slot).
+    /// It exists so a tick that cannot have anything due — the steady state, every
+    /// job sitting in a future slot — answers without enumerating the wheel, and
+    /// enumerating a <see cref="SortedDictionary{TKey,TValue}"/> allocates an
+    /// iterator stack sized by the tree's height (measured: 56 B empty, 72 B for
+    /// one slot, 200 B for a thousand) on every single tick.</summary>
+    private long? _earliestSlot;
+
     // Reverse index: jobId → (slot key (null = parked stub), entry object).
     private readonly Dictionary<Guid, (long? Slot, JobEntry Entry)> _byJobId = new();
     private readonly Dictionary<Guid, string> _expressionText = new();
@@ -363,67 +375,85 @@ public sealed class Scheduler
 
     private async Task FlushCoreAsync(DateTimeOffset now, CancellationToken ct)
     {
-        List<(JobEntry Entry, DateTimeOffset DueUtc)> toFire = new();
+        // Every buffer below is null-until-needed rather than allocated up front.
+        // The steady-state tick — 10k registered jobs, every one of them in a
+        // future slot — now leaves this method having created no object at all.
+        // The three `new List<…>()` this replaces (plus a per-slot ToList and two
+        // LINQ copies) were garbage on EVERY tick, including the ones that found
+        // nothing to do — which is almost all of them.
+        List<JobEntry>? scheduled = null;
+        List<(JobEntry Entry, DateTimeOffset DueUtc)>? due = null;
+        List<(JobEntry Entry, DateTimeOffset DueUtc)>? toFire = null;
         lock (_gate)
         {
             if (now < _lastFlushedUtc)
                 return; // monotonic guard — stale clock input ignored
             _lastFlushedUtc = now;
 
-            // 1) candidates: enabled entries in slots ≤ now. Keys are ordered —
-            // collect due slots and STOP at the first future slot (a full-key
-            // LINQ scan would examine every future slot on every tick).
-            var due = new List<(JobEntry Entry, string TzId)>();
+            // 1) candidates: entries in slots ≤ now. Keys are ordered — walk the
+            // keys and STOP at the first future slot (a full-key LINQ scan would
+            // examine every future slot on every tick). The slot lists are copied
+            // into ONE buffer instead of one per slot: FastForward/Advance below
+            // relocate entries, so the scan must not still be iterating a slot
+            // list it borrowed.
             var nowSlot = SlotOf(now);
-            var dueSlots = new List<long>();
+            if (_wheel.Count == 0)
+                return; // nothing registered — the tick is free
+            if (_earliestSlot is { } earliest && earliest > nowSlot)
+                return; // every slot is in the future — no scan, no allocation
             foreach (var slot in _wheel.Keys)
             {
                 WheelSlotsExamined++;
+                // The first key visited is the smallest one on the wheel, so a
+                // scan is also what re-establishes a forgotten hint.
+                _earliestSlot ??= slot;
                 if (slot > nowSlot)
                     break;
-                dueSlots.Add(slot);
-            }
-            foreach (var slot in dueSlots)
-            {
                 if (!_wheel.TryGetValue(slot, out var list))
                     continue;
-                foreach (var entry in list.ToList())
+                (scheduled ??= new List<JobEntry>()).AddRange(list);
+            }
+            if (scheduled is null)
+                return; // no slot is due — this tick costs no allocation
+
+            foreach (var entry in scheduled)
+            {
+                if (!entry.Enabled || entry.NextFireUtc > now)
+                    continue;
+                // 2) grace judgment (per-entry policy) — the [60s, 2h] clamp
+                // bounds short-circuit the O(minutes) interval estimate when
+                // it cannot change the outcome (see BeyondGrace).
+                if (BeyondGrace(entry, now))
                 {
-                    if (!entry.Enabled || entry.NextFireUtc > now)
-                        continue;
-                    // 2) grace judgment (per-entry policy) — the [60s, 2h] clamp
-                    // bounds short-circuit the O(minutes) interval estimate when
-                    // it cannot change the outcome (see BeyondGrace).
-                    if (BeyondGrace(entry, now))
+                    try
                     {
-                        try
-                        {
-                            FastForward(entry, now); // 3) beyond grace / disabled
-                        }
-                        catch (Exception ex)
-                        {
-                            // Per-entry containment: one failing entry must never
-                            // abort the flush for every other due job.
-                            RecordFailure(entry, ex);
-                        }
+                        FastForward(entry, now); // 3) beyond grace / disabled
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        due.Add((entry, entry.Tz.Id));
+                        // Per-entry containment: one failing entry must never
+                        // abort the flush for every other due job.
+                        RecordFailure(entry, ex);
                     }
                 }
+                else
+                {
+                    // The due timestamp is captured HERE, before any advance: it is
+                    // the slot the sink must receive (Advance relocates NextFireUtc
+                    // into the future) and nothing before step 5 moves it.
+                    (due ??= new List<(JobEntry, DateTimeOffset)>()).Add(
+                        (entry, entry.NextFireUtc)
+                    );
+                }
             }
+            if (due is null)
+                return; // every candidate went down the fast-forward path
 
             // 4) burst limit: earliest-due first
-            due.Sort((a, b) => a.Entry.NextFireUtc.CompareTo(b.Entry.NextFireUtc));
-            var batch = due.Take(_options.BurstLimit).ToList();
+            due.Sort(static (a, b) => a.Entry.NextFireUtc.CompareTo(b.Entry.NextFireUtc));
+            var admitted = Math.Min(_options.BurstLimit, due.Count);
 
-            // 5) snapshot due timestamps BEFORE advancing (Advance relocates
-            //    NextFireUtc into the future — the sink must receive the slot
-            //    that actually fired).
-            var dueTimes = batch.Select(b => (b.Entry, b.Entry.NextFireUtc)).ToList();
-
-            // 6) advance ONLY the admitted batch (now-based, never chase the
+            // 5) advance ONLY the admitted batch (now-based, never chase the
             //    period); the burst-excess entries STAY overdue and keep
             //    competing in the next tick's ordering (spec §6). Advancing
             //    every due entry would silently skip the capped remainder.
@@ -431,12 +461,13 @@ public sealed class Scheduler
             //    out of this pulse and the failure governance (RecordFailure)
             //    auto-pauses it after MaxConsecutiveFailures — the flush must
             //    never abort for the other due jobs.
-            foreach (var (entry, dueUtc) in dueTimes)
+            for (var i = 0; i < admitted; i++)
             {
+                var (entry, dueUtc) = due[i];
                 try
                 {
                     Advance(entry, now);
-                    toFire.Add((entry, dueUtc));
+                    (toFire ??= new List<(JobEntry, DateTimeOffset)>()).Add((entry, dueUtc));
                 }
                 catch (Exception ex)
                 {
@@ -445,6 +476,24 @@ public sealed class Scheduler
             }
         }
 
+        if (toFire is null)
+            return; // nothing admitted — no due entry, or BurstLimit == 0
+
+        DispatchFires(toFire, ct);
+    }
+
+    /// <summary>Hands the admitted pulses to the thread pool (spec §8 — the flush
+    /// never runs a sink itself), with skip-if-busy and an untrack continuation per
+    /// job. A method of its own so that <see cref="FlushCoreAsync"/> owns no lambda:
+    /// a lambda capturing an async method's locals forces the compiler to hoist
+    /// those locals into a display class allocated at method ENTRY, which made every
+    /// tick — including the ones with nothing to fire — pay for a closure it never
+    /// used (measured: 32 B/op, the whole remaining allocation of an idle tick).</summary>
+    private void DispatchFires(
+        List<(JobEntry Entry, DateTimeOffset DueUtc)> toFire,
+        CancellationToken ct
+    )
+    {
         foreach (var (entry, dueUtc) in toFire)
         {
             Task? running;
@@ -477,6 +526,12 @@ public sealed class Scheduler
             {
                 _inFlightTasks[entry.JobId] = task;
             }
+            // AFTER the task completes, never from a finally inside the fire body:
+            // untracking before completion makes FlushNowAsync's drain miss a fire
+            // that is still running and lets the next pulse's skip-if-busy look at
+            // an empty slot — a behavioural change the differential trace catches.
+            // The continuation costs a second Task per fire (~217 B measured), and
+            // that is the price of the in-flight guarantee, not an oversight.
             _ = task.ContinueWith(
                 static (completed, state) =>
                 {
@@ -679,7 +734,10 @@ public sealed class Scheduler
 
     /// <summary>TEST HOOK — cumulative count of wheel keys visited by due-slot
     /// scans. Contract: due slots plus the first future slot that stops the scan
-    /// (README: "flush touches only due slots").</summary>
+    /// (README: "flush touches only due slots"). A tick that the earliest-slot hint
+    /// answers with "everything is still ahead" visits NO key, so it adds nothing
+    /// here — the count is slots a scan actually looked at, which is what makes it
+    /// a usable bound.</summary>
     internal long WheelSlotsExamined;
 
     private async Task RunLoopAsync(CancellationToken ct)
@@ -751,12 +809,24 @@ public sealed class Scheduler
 
     private void AddToSlot(long slot, JobEntry entry)
     {
+        var wasEmpty = _wheel.Count == 0;
         if (!_wheel.TryGetValue(slot, out var list))
         {
             list = new List<JobEntry>();
             _wheel[slot] = list;
         }
         list.Add(entry);
+        // The hint may be ESTABLISHED only when this add is what made the wheel
+        // non-empty; an add into a non-empty wheel may only LOWER a hint that is
+        // already known. Claiming to be the smallest key otherwise is wrong: during
+        // a flush the wheel still holds slots below the one being written, and the
+        // hint may have just been forgotten by emptying the previous minimum. That
+        // bug let a due slot below the hint be skipped by every later tick — caught
+        // by the differential trace against 1c0a05b, not by the unit tests.
+        if (wasEmpty)
+            _earliestSlot = slot;
+        else if (_earliestSlot is { } earliest && slot < earliest)
+            _earliestSlot = slot;
     }
 
     private void RemoveFromSlot(long? slot, JobEntry entry)
@@ -767,7 +837,11 @@ public sealed class Scheduler
         {
             list.Remove(entry);
             if (list.Count == 0)
+            {
                 _wheel.Remove(s); // empty-slot pruning
+                if (_earliestSlot == s)
+                    _earliestSlot = null; // the slot it named is gone — unknown again
+            }
         }
     }
 

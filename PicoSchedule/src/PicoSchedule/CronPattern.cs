@@ -70,7 +70,11 @@ public sealed class CronPattern
 
     private readonly record struct DayOfMonthSpec(bool[] Bits, bool LastDay, int? NearestDay)
     {
-        public bool Restricted => LastDay || NearestDay is not null || Bits.Count(true) < 31;
+        // Counted ONCE, at parse time. This was a computed property, and
+        // DayMatches reads it on every step of every next-fire search — a daily
+        // advance re-counted these 32 bits ~83 times per advancing job.
+        public bool Restricted { get; } =
+            LastDay || NearestDay is not null || Bits.Count(true) < 31;
     }
 
     private readonly record struct DayOfWeekSpec(
@@ -84,7 +88,7 @@ public sealed class CronPattern
         // wildcard: bit 7 folds onto bit 0 (NormalizeSunday), so '*' and a '0-6'
         // list both end up with seven set bits — and '0-6' is still a RESTRICTION
         // (dom OR dow), which is what the pre-fold `< 8` count meant (finding 2).
-        public bool Restricted => Nth is not null || LastDow is not null || !Wildcard;
+        public bool Restricted { get; } = Nth is not null || LastDow is not null || !Wildcard;
     }
 
     private CronPattern(bool[][] fields, bool hasSeconds, DayOfMonthSpec dom, DayOfWeekSpec dow)
@@ -179,6 +183,8 @@ public sealed class CronPattern
             ? FloorToSecond(start.DateTime).AddSeconds(1)
             : FloorToMinute(start.DateTime).AddMinutes(1);
         var maxYear = afterLocal.Year + MaxSearchYears;
+        var dayProbe = DateTime.MinValue; // date the cached day verdict belongs to
+        var dayOk = false;
 
         while (true)
         {
@@ -194,9 +200,19 @@ public sealed class CronPattern
                 continue;
             }
 
-            if (!DayMatches(candidate))
+            // The day verdict depends only on the DATE, and the minute/hour walks
+            // below keep the date constant for most of a search (~70 of a daily
+            // advance's 83 steps). Memoised per date: the answer cannot change, it
+            // just stops being recomputed on every step.
+            var date = candidate.Date;
+            if (date != dayProbe)
             {
-                candidate = candidate.Date.AddDays(1);
+                dayOk = DayMatches(date);
+                dayProbe = date;
+            }
+            if (!dayOk)
+            {
+                candidate = date.AddDays(1);
                 continue;
             }
 
@@ -226,8 +242,10 @@ public sealed class CronPattern
                 continue;
             }
 
-            foreach (var instant in ResolveInstants(candidate, tz))
+            var instants = ResolveInstants(candidate, tz);
+            for (var i = 0; i < instants.Count; i++)
             {
+                var instant = instants[i];
                 // Round-trip guard: the instant must read back as the same wall
                 // time (instant → local). Some tz databases make the two
                 // directions disagree (Pacific/Apia 2011 on Windows tz data);
@@ -472,61 +490,85 @@ public sealed class CronPattern
         return v;
     }
 
-    private static DateTime FloorToSecond(DateTime local) =>
-        new(
-            local.Year,
-            local.Month,
-            local.Day,
-            local.Hour,
-            local.Minute,
-            local.Second,
-            DateTimeKind.Unspecified
-        );
+    /// <summary>Truncation by tick MASK rather than by rebuilding the value from its
+    /// components. <c>new DateTime(y, m, d, h, min, s)</c> re-derives the day number
+    /// and re-validates every field; measured in isolation on this box the rebuild is
+    /// ~6 ns and the mask ~1 ns, over a search that walks tens to hundreds of steps
+    /// (one advance of a daily pattern is 83). So this is a small per-step saving,
+    /// NOT the large one — that came from memoising the day verdict in the search
+    /// loop above, which stopped re-counting a 32-entry field on every step. Kept
+    /// because it is provably the same wall time: Kind is carried through unchanged,
+    /// which is what the explicit <c>Unspecified</c> these replace expressed (every
+    /// value reaching here came from <c>ConvertTime(...).DateTime</c>, which is
+    /// Unspecified, or from these same floors).</summary>
+    private static DateTime Floor(DateTime local, long unit) =>
+        new(local.Ticks - local.Ticks % unit, local.Kind);
 
-    private static DateTime FloorToMinute(DateTime local) =>
-        new(
-            local.Year,
-            local.Month,
-            local.Day,
-            local.Hour,
-            local.Minute,
-            0,
-            DateTimeKind.Unspecified
-        );
+    private static DateTime FloorToSecond(DateTime local) => Floor(local, TimeSpan.TicksPerSecond);
 
-    private static DateTime NextMonthStart(DateTime c) =>
-        new DateTime(c.Year, c.Month, 1, 0, 0, 0, DateTimeKind.Unspecified).AddMonths(1);
+    private static DateTime FloorToMinute(DateTime local) => Floor(local, TimeSpan.TicksPerMinute);
+
+    private static DateTime NextMonthStart(DateTime c) => c.Date.AddDays(1 - c.Day).AddMonths(1); // first of this month, then one on
 
     private static DateTime NextHourStart(DateTime c) =>
-        new DateTime(c.Year, c.Month, c.Day, c.Hour, 0, 0, DateTimeKind.Unspecified).AddHours(1);
+        Floor(c, TimeSpan.TicksPerHour).AddHours(1);
 
-    private static DateTime NextMinuteStart(DateTime c) =>
-        new DateTime(
-            c.Year,
-            c.Month,
-            c.Day,
-            c.Hour,
-            c.Minute,
-            0,
-            DateTimeKind.Unspecified
-        ).AddMinutes(1);
+    private static DateTime NextMinuteStart(DateTime c) => FloorToMinute(c).AddMinutes(1);
 
-    /// <summary>Wall time → instants, ascending. A gap (spring-forward) yields
-    /// nothing; an overlap (fall-back) yields both occurrences.</summary>
-    private static DateTimeOffset[] ResolveInstants(DateTime local, TimeZoneInfo tz)
+    /// <summary>Wall time → instants, ascending — as a value, never an array. A
+    /// gap (spring-forward) yields none; an overlap (fall-back) yields both
+    /// occurrences; a plain wall time yields one. This runs on every match of
+    /// every next-fire search, and the one-element array it used to return (40
+    /// bytes) was the last allocation left on that path — measured 40 B/op, and
+    /// 80 B/op for <see cref="EstimateInterval"/>, which resolves two of them.</summary>
+    private readonly struct ResolvedInstants
+    {
+        private readonly DateTimeOffset _first;
+        private readonly DateTimeOffset _second;
+
+        public readonly int Count;
+
+        public ResolvedInstants(DateTimeOffset first)
+        {
+            _first = first;
+            _second = default;
+            Count = 1;
+        }
+
+        public ResolvedInstants(DateTimeOffset a, DateTimeOffset b)
+        {
+            // ascending, like the pair this replaces
+            if (a <= b)
+            {
+                _first = a;
+                _second = b;
+            }
+            else
+            {
+                _first = b;
+                _second = a;
+            }
+            Count = 2;
+        }
+
+        public DateTimeOffset this[int index] => index == 0 ? _first : _second;
+    }
+
+    private static ResolvedInstants ResolveInstants(DateTime local, TimeZoneInfo tz)
     {
         if (tz.IsInvalidTime(local))
-            return [];
+            return default; // Count == 0
 
         if (tz.IsAmbiguousTime(local))
         {
             var offsets = tz.GetAmbiguousTimeOffsets(local);
-            var a = new DateTimeOffset(local, offsets[0]);
-            var b = new DateTimeOffset(local, offsets[1]);
-            return a <= b ? [a, b] : [b, a];
+            return new ResolvedInstants(
+                new DateTimeOffset(local, offsets[0]),
+                new DateTimeOffset(local, offsets[1])
+            );
         }
 
-        return [new DateTimeOffset(local, tz.GetUtcOffset(local))];
+        return new ResolvedInstants(new DateTimeOffset(local, tz.GetUtcOffset(local)));
     }
 
     /// <summary>Rejects day-of-month values that exist in no selected month

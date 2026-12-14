@@ -255,6 +255,28 @@ public sealed class FlushTests
     }
 
     [Test]
+    public async Task Flush_DueSlotBelowAnEmptiedSlot_IsNotSkipped()
+    {
+        // The scheduler keeps a "smallest slot on the wheel" hint so an idle tick can
+        // answer without enumerating (enumerating allocates). The hint may only be
+        // ESTABLISHED by an add into an empty wheel and only LOWERED otherwise — an
+        // add that raises it skips every due slot below. Regression shape: burst 1,
+        // A due at 09:00 and B one minute later, so admitting A empties the earliest
+        // slot and re-slots A to tomorrow, leaving B's slot BELOW the new one.
+        var (s, clock, sink) = NewHost(burstLimit: 1);
+        s.Register(Guid.CreateVersion7(), "0 9 * * *", sink, null, Utc); // A
+        s.Register(Guid.CreateVersion7(), "1 9 * * *", sink, null, Utc); // B
+
+        clock.Advance(TimeSpan.FromHours(9)); // 09:00
+        await s.FlushNowAsync();
+        await Assert.That(sink.Calls).IsEqualTo(1); // A
+
+        clock.Advance(TimeSpan.FromMinutes(1)); // 09:01 — B is due and its slot is the earliest
+        await s.FlushNowAsync();
+        await Assert.That(sink.Calls).IsEqualTo(2); // B — skipped entirely when the hint is raised
+    }
+
+    [Test]
     public async Task Flush_SinkFailure_Recorded_AndCounted()
     {
         var (s, clock, _) = NewHost();
