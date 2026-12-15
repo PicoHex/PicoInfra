@@ -1,4 +1,4 @@
-# Upstream: PicoSerDe `2026.18.*` — this repo floats, and reads the newest patch the feed offers
+# Upstream: PicoSerDe `2026.19.*` — this repo floats, and reads the newest patch the feed offers
 
 **Read the `picohex-picoserde` skill before adapting.** That skill is the usage source of truth: what the
 API is, what each format carries, what is refused, and which target framework you get. This file only says
@@ -6,20 +6,39 @@ API is, what each format carries, what is refused, and which target framework yo
 
 ## Where you are
 
-**The declaration is `2026.18.*` and it floats**, so this file deliberately does not name a patch: naming one
+**The declaration is `2026.19.*` and it floats**, so this file deliberately does not name a patch: naming one
 made the header stale on every upstream patch (`2026.18.2` was true when it was written and false within a
 day). To see what it resolves to right now:
 
 ```bash
 grep -ohE '"PicoSerDe\.Core/[0-9.]+"' */src/*/obj/project.assets.json | sort -u
-# -> "PicoSerDe.Core/2026.18.3"
+# -> "PicoSerDe.Core/2026.19.0"
 ```
 
-Verified on `2026.18.3` (2026-12-10): `restore --force-evaluate` clean, build 0 errors, **1193/0** across 13
-test projects. That release was pure read-path performance — `decimal`/`Guid`/`TimeSpan` stop allocating —
-and upstream showed the accepted-input set is unchanged **by construction** (same parse routine, same
-`NumberStyles.Number`), not merely by corpus sampling. `INI` was deliberately left alone because
-`Utf8Parser` accepts `1e5` where `decimal.Parse(NumberStyles.Number)` does not.
+Verified on `2026.19.0`: `restore --force-evaluate --no-http-cache` clean, build 0 errors, **1227/0** across 13
+test projects, no source change required.
+
+**`2026.19.0` is a bug-fix release, and one of the bugs was in the version this repo was running.**
+`2026.18.3` made `TimeSpan` read out of the wire span by decoding into `stackalloc char[128]` **inline at the
+call site** — and several call sites are per-element loops, so the buffer was allocated per element and never
+released. Measured upstream on JSON: 5,800 elements fine, **6,000 = `Stack overflow`** (process-fatal,
+uncatchable) on a perfectly legal `List<TimeSpan>`. **This repository has no `List<TimeSpan>`** (and no
+`TimeSpan[]`), which is the only reason the 18.3 window was survivable here — checked, not assumed.
+
+Also in 19.0: ~50 `Dictionary<string,T>` cells in TOML/YAML/INI whose value had no read arm emitted
+**non-compiling** code (`CS1503`/`CS0029` into a `.g.cs`); they are now dropped with `PICOSERDE006`. This
+repo is not in that set — its dictionary value kinds are `string`, `string`-nested and one `int`. And
+`YamlOptions.MaxTokens` (default 100,000, unchanged) makes the YAML token budget adjustable; three
+`YamlReader` constructors gained an optional `int maxTokens = 100000`, which is **source-compatible but
+binary-breaking** — one call site here (`PicoCfg.Yaml/YamlFlattener.cs:68`), compiled from source, fine.
+
+**Adapting meant changing the band and nothing else**: `2026.19.0` is outside `2026.18.*`, so the five
+declarations moved to `2026.19.*`. A floating band does not cross a minor, the same way it does not cross an
+`x`.
+
+One restore note: the first `--force-evaluate` still resolved `2026.18.3` even though the mirror index already
+listed `2026.19.0` — the local **HTTP cache** held the older index. `--force-evaluate --no-http-cache`
+resolved it. That is a different failure from the mirror lag above, and the two are worth telling apart.
 
 The sections below are the record of what the bump cost rather than a to-do list. They are kept because the
 two silent defects are worth finding by grep, and because "what `2026.13.x` did differently" is the question
