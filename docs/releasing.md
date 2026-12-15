@@ -221,6 +221,32 @@ The same rule applies to work that is still on a branch: a side branch in this r
 carried real product commits (a dependency upgrade, a YAML parsing fix) while releases were cut from
 `main`. If a change is not in `main`, it is not released.
 
+## After the tag: the CDN propagates per package, not per release
+
+A release publishes 20 packages in one run, but `globalcdn.nuget.org` serves them one by one.
+Measured on `v2026.13.1`: the poll right after the run returned **17/20 at HTTP 200**, with
+`PicoAop.Abs`, `PicoLog` and `PicoMediator.Abs` still `404`; a few minutes later all 20 were `200`.
+
+**What that does to a consumer**, reported by PicoActor, who hit exactly this: their floating band
+`2026.13.*` resolved the packages already visible to `2026.13.1`, while `PicoMediator.Abs` was still
+`404` - and `PicoMediator` 2026.13.1's own nuspec requires `PicoMediator.Abs >= 2026.13.1`. With central
+package management on that is an **`NU1107`**, so the band is broken *while the release is half-visible**.
+They concluded a package had been forgotten and pinned to 13.0; minutes later the 404 became 200 and they
+dropped the pin. No pin commit was left behind.
+
+**"20/20 at 200" is therefore a snapshot, not a property.** When verifying or reporting a release:
+
+- poll **per package**, and either name the round you measured in or wait until all 20 answer `200`
+  before reporting - publishing the count before it is true is the same mistake as reading a number at
+  the wrong place;
+- if a downstream reports `NU1107` right after a release, the first question is **which package** they
+  see at `404`, not whether the version exists;
+- the fix is to wait a few minutes. Do not change a pin in response.
+
+The tell that separates this from the mirror lag in `AGENTS.md`: the mirror lag shows `NU1102` with
+`Nearest version` equal to your current pin, while this one shows `NU1107` with the *sibling packages of
+the same version* already visible.
+
 ## Why this file was rewritten
 
 It used to present the local packaging flow as the whole story: no version rule, no `-DryRun`, no
