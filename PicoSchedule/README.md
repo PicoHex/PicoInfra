@@ -84,6 +84,19 @@ no Generic Host integration (host wires Start/Stop). GUID v7 is the
 identifier convention (`.NET 9+ Guid.CreateVersion7()`); the framework
 does not validate versions.
 
+## Allocations
+
+A tick with nothing to fire **allocates nothing**. The wheel keeps a greedy earliest-slot hint so an
+idle tick answers without enumerating it, and the per-tick buffers are allocated only when something
+is actually due. Measured with `GC.GetAllocatedBytesForCurrentThread` on a scheduler holding 10,000
+jobs, every one of them in a future slot.
+
+Computing a next-fire time allocates nothing either, including the interval estimate that resolves two
+of them.
+
+Two consequences worth knowing: the hint is a **lower bound only** — `null` means "unknown, must scan" —
+and the tick loop is therefore allocation-free in the steady state but not in a busy one.
+
 ## Packages
 
 | Package | TFM | Description |

@@ -26,6 +26,21 @@ source generation eliminates boxing and reflection. On single-message throughput
 (N=1), PicoLog is deliberately slower — roughly 700ns vs MEL's 200ns per call.
 This is not a bug; it's the cost of an **async-first pipeline architecture**.
 
+### Allocation (deterministic — `GC.GetAllocatedBytesForCurrentThread`)
+
+Byte counts are facts; they need no quiet machine, unlike the latency table above.
+
+- `Info()` with no scope: **120 B**, all of it the entry plus its formatted message.
+- **Inside a scope it is the same 120 B.** The scope snapshot is built once per scope, not once per
+  entry, so depth 1, 2 and 3 add nothing to a log call — they used to cost +32 / +40 / +48 B.
+- `JsonLogSink` writes a line's properties without allocating an enumerator.
+
+Because the snapshot is per scope, every entry logged under the same scope carries **the same**
+`Scopes` instance. It is `IReadOnlyList<object>`: read it, never write into it.
+
+> The latency table above was measured on .NET 10.0.5 and has not been re-measured since the
+> packages moved to `lib/net11.0/` only.
+
 ### Design Rationale: Async-First Pipeline
 
 Every `Log()` call traverses the same pipeline regardless of whether you call
