@@ -138,6 +138,31 @@ as `PMGEN002` (Info) at the derived type's declaration. Both `class` and `record
 (boxed dispatch through the bridge). No `xxUntyped` APIs exist by design —
 dispatch is compile-time-table based, AOT-safe, zero reflection.
 
+### Opting out of the bridge: `[PicoMediatorHandlerOnly]`
+
+A base-typed publish bridge costs AOT image bytes per event type — on a 1,425-event application
+every bridge together was 376,688 B. If you never publish through a base type, you can say so:
+
+```csharp
+[PicoMediatorHandlerOnly]
+public record OrderPlaced(int Id) : IEvent;      // no base-typed publish bridge
+```
+
+`[PicoMediatorHandlerOnly]` (a subclass of `[PicoMediatorGenerated]`) removes exactly one capability —
+the base-typed publish bridge. **The parent attribute `[PicoMediatorGenerated]` means all capabilities,**
+and not marking a type at all is that same default. In the sample project the two bridges this removes
+cost **8,180 B** of the win-x64 AOT image (1,813,504 → 1,805,824).
+
+> **Do not mark a type `[PicoMediatorHandlerOnly]` if anything can publish it through a base type.**
+> The bridge is what makes a base-typed publish reach concrete subscribers; without it the event
+> reaches nobody **silently** — the compiler cannot tell `Publish<IEvent>(x)` was meant for a type
+> that opted out. The generator reports **PMGEN003** (Warning) when it can see such a call site, but
+> a publish from another assembly is invisible to it. That is why this is an explicit opt-out and
+> not something the generator infers from local call sites.
+
+The attribute also targets the assembly (`[assembly: PicoMediatorHandlerOnly]`), which opts every
+event type in that assembly out.
+
 ## Registration
 
 ### Declare-and-Subscribe (primary path)

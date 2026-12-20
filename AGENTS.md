@@ -226,6 +226,39 @@ it with leading dashes. `--dehydrate` inside `<!-- ... -->` is an XML comment co
 illegal — MSBuild fails the whole `Directory.Build.targets` with `MSB4024`, and since that file is imported
 by every project, **one comment breaks the entire solution build**. Write "the dehydrate switch" in prose.
 
+## Generate by capability, not by shape
+
+The rule: **collect types the way you already do, and generate only the code the capability that
+type actually uses requires.** A type that never streams does not need stream code generated for it;
+the same holds for every generator here.
+
+**Which of the five is shape-driven today** — audited, not guessed:
+
+| Generator | Trigger | Verdict |
+|---|---|---|
+| `PicoMediator.Gen` | event inheritance chain (shape) | **only one that can be cut** — the base-typed publish bridge |
+| `PicoCfg.Gen` | `Bind<T>`/`TryBind<T>` call sites | already usage-driven (`BindOperation` flags) |
+| `PicoDI.Gen` | `Register*`/`GetService` call sites | already usage-driven; typed resolvers already pruned to `referencedResolvers` |
+| `PicoLog.Gen` | `[PicoLogMessage]` on a method | already usage-driven (attribute) |
+| `PicoAop.Gen` | `InterceptBy`/`AddInterceptor` call sites | already usage-driven |
+
+**The bridge cannot be pruned by inference, and that is the important part.** A base-typed publish
+can come from an assembly this compilation cannot see, so "no local call site publishes this through
+a base" does not mean "nothing does". Cutting on that inference is a silently dropped event, not a
+build error. It is therefore an explicit **opt-out**: `[PicoMediatorHandlerOnly]` (a subclass of
+`[PicoMediatorGenerated]`) removes the bridge; the parent and the unmarked default both mean all
+capabilities. Measured on the sample: the two bridges cost 8,180 B of the win-x64 AOT image, and
+opting out took the image 1,813,504 → 1,805,824. A `PMGEN003` warning names a base-typed publish of
+an opted-out type where the generator can see it — which does not cover a cross-assembly publish, and
+that gap is why the attribute is an opt-out.
+
+Ruling from the owner, applied the same way across the four repos: (1) when several discoveries of one
+type disagree, take the **union** of capabilities and add a compile-time diagnostic rather than
+letting the last one win; (2) an **attribute subclass** names one capability and the **parent means
+everything**; (3) an attribute that declares `AttributeTargets.Assembly` must actually be read off
+the assembly symbol, not only off type declarations — `[assembly: PicoMediatorHandlerOnly]` is covered
+by a test here, because a rule the pipeline cannot see silently does nothing.
+
 ## What to do
 
 1. **Read the skill first** — `picohex-picoserde`. It is organised by what a caller needs (supported types,

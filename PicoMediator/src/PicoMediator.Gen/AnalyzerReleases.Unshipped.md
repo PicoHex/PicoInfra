@@ -11,3 +11,4 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 PMGEN002 | PicoMediator.Gen | Info | Derived event ordered before its concrete base in the generated dispatcher
+PMGEN003 | PicoMediator.Gen | Warning | Base-typed publish of a type marked PicoMediatorHandlerOnly reaches nobody

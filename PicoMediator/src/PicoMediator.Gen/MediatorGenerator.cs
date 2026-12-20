@@ -238,6 +238,21 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
+    // A type that opted out of the base-typed bridge while a base-typed publish of it is
+    // visible here. The publish reaches nobody - silently, because the compiler cannot know the
+    // base-typed publish was meant for that type. This is the compile-time diagnostic that
+    // replaces the missing runtime one.
+    private static readonly DiagnosticDescriptor BridgeOptedOutButPublishedRule = new(
+        id: "PMGEN003",
+        title: "Base-typed publish of a type that opted out of the generated bridge",
+        messageFormat: "'{0}' publishes '{1}' through a base type, but that type is marked "
+            + "PicoMediatorHandlerOnly, so no base-typed publish bridge is generated and the "
+            + "publish reaches no subscriber. Remove the attribute or publish the concrete type.",
+        category: "PicoMediator.Gen",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
     private sealed class CallSiteInfo
     {
         public Location Location { get; }
@@ -321,10 +336,43 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             .. events.Where(static e => e is not null).Cast<INamedTypeSymbol>(),
         ]);
 
+        // Types that opted out of the bridge. A base-typed publish through one of their bases
+        // now reaches nobody with no runtime signal, so it has to be a compile-time one.
+        var optedOut = new List<INamedTypeSymbol>();
+        foreach (var e in events)
+        {
+            if (e is not null && BridgeOptedOut(e))
+                optedOut.Add(e);
+        }
+
         foreach (var cs in callSites)
         {
             if (cs is null || cs.IsConcrete)
                 continue;
+
+            if (optedOut.Count > 0)
+            {
+                foreach (var t in optedOut)
+                {
+                    var reachable = GetEventBases(t)
+                        .Any(b =>
+                            b.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+                            == cs.ArgTypeFqn
+                        );
+                    if (!reachable)
+                        continue;
+
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            BridgeOptedOutButPublishedRule,
+                            cs.Location,
+                            cs.Location.SourceTree?.FilePath ?? "publish",
+                            t.ToDisplayString()
+                        )
+                    );
+                }
+            }
+
             if (baseMap.ContainsKey(cs.ArgTypeFqn))
                 continue; // covered by a dispatcher
 
@@ -333,6 +381,36 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             );
         }
     }
+
+    // Capability opt-out (PicoMediatorHandlerOnlyAttribute, a subclass of
+    // PicoMediatorGeneratedAttribute). The parent attribute means ALL capabilities, which is
+    // today's behaviour; the subclass removes exactly one - the base-typed publish bridge.
+    //
+    // This is an explicit opt-OUT and not an inferred one, and that is deliberate: a base-typed
+    // publish can come from an assembly this compilation cannot see, so inferring "nobody
+    // publishes this through a base" from local call sites would be wrong across assemblies.
+    // The cost of not inferring is real - on a 1,425-event application the bridges were
+    // 376,688 bytes - so the attribute is the way to say it out loud.
+    private const string GeneratedAttrName = "PicoMediator.Abs.PicoMediatorGeneratedAttribute";
+    private const string HandlerOnlyAttrName = "PicoMediator.Abs.PicoMediatorHandlerOnlyAttribute";
+
+    private static bool HasAttribute(ISymbol symbol, string metadataName)
+    {
+        foreach (var a in symbol.GetAttributes())
+        {
+            if (a.AttributeClass?.ToDisplayString() == metadataName)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// True when this event type asked for the handler side only: no base-typed publish bridge.
+    /// Checked on the type itself and on the assembly (attribute targets include Assembly).
+    /// </summary>
+    private static bool BridgeOptedOut(INamedTypeSymbol type) =>
+        HasAttribute(type, HandlerOnlyAttrName)
+        || HasAttribute(type.ContainingAssembly, HandlerOnlyAttrName);
 
     private static INamedTypeSymbol? GetEventInfos(GeneratorSyntaxContext ctx, CancellationToken ct)
     {
@@ -373,6 +451,11 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var depths = new Dictionary<INamedTypeSymbol, int>(SymbolEqualityComparer.Default);
         foreach (var e in events)
         {
+            // Opted out of the bridge (PicoMediatorHandlerOnlyAttribute): this type gets no
+            // base-typed publish bridge. See BridgeOptedOut for why this is explicit.
+            if (BridgeOptedOut(e))
+                continue;
+
             var eCase = new EventCase(
                 e,
                 e.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),

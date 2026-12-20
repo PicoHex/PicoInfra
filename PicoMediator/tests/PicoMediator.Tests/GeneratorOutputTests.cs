@@ -107,6 +107,131 @@ public sealed class GeneratorOutputTests
             .DoesNotContain("public async global::System.Threading.Tasks.ValueTask Handle(");
     }
 
+    // ── Capability opt-out (PicoMediatorHandlerOnlyAttribute) ──
+    //
+    // The parent attribute PicoMediatorGeneratedAttribute means ALL capabilities (today's
+    // behaviour); the subclass PicoMediatorHandlerOnlyAttribute removes exactly one - the
+    // base-typed publish bridge. Paired assertions, because either alone is satisfiable by a
+    // wrong implementation: the opt-out must actually remove the bridge, and the default must
+    // still produce it.
+
+    [Test]
+    public async Task HandlerOnlyAttribute_RemovesTheBaseTypedBridge()
+    {
+        var (driver, _) = RunGeneratorOn(
+            """
+            using PicoMediator.Abs;
+            namespace N;
+            public interface IDomain : IEvent { }
+            [PicoMediatorHandlerOnly]
+            public sealed record OptOut(int V) : IDomain;
+            """
+        );
+
+        var bridges = FindGeneratedSource(driver, "MediatorEventDispatchers");
+        // No base-typed publish bridge at all: the only event type opted out.
+        await Assert
+            .That(bridges ?? string.Empty)
+            .DoesNotContain("EventDispatcher_globalN_IDomain")
+            .Because("PicoMediatorHandlerOnly opts out of the base-typed publish bridge");
+    }
+
+    [Test]
+    public async Task NoAttribute_StillProducesTheBaseTypedBridge()
+    {
+        var (driver, _) = RunGeneratorOn(
+            """
+            using PicoMediator.Abs;
+            namespace N;
+            public interface IDomain : IEvent { }
+            public sealed record Default(int V) : IDomain;
+            """
+        );
+
+        var bridges = FindGeneratedSource(driver, "MediatorEventDispatchers");
+        await Assert
+            .That(bridges)
+            .IsNotNull()
+            .Because("not marking anything is the full-capability default");
+        await Assert.That(bridges!).Contains("EventDispatcher_globalN_IDomain");
+    }
+
+    [Test]
+    public async Task ParentAttribute_MeansAllCapabilities()
+    {
+        // The parent attribute must NOT remove the bridge - only its subclass does.
+        var (driver, _) = RunGeneratorOn(
+            """
+            using PicoMediator.Abs;
+            namespace N;
+            public interface IDomain : IEvent { }
+            [PicoMediatorGenerated]
+            public sealed record AllCaps(int V) : IDomain;
+            """
+        );
+
+        var bridges = FindGeneratedSource(driver, "MediatorEventDispatchers");
+        await Assert.That(bridges).IsNotNull();
+        await Assert.That(bridges!).Contains("EventDispatcher_globalN_IDomain");
+    }
+
+    [Test]
+    public async Task OptOutPlusBaseTypedPublish_ReportsPMGEN003()
+    {
+        // The opt-out removes the bridge, and a base-typed publish of an opted-out type
+        // reaches nobody with no runtime signal - so it has to be a compile-time one.
+        var (driver, _) = RunGeneratorOn(
+            """
+            using PicoMediator.Abs;
+            namespace N;
+            public interface IDomain : IEvent { }
+            [PicoMediatorHandlerOnly]
+            public sealed record OptOut(int V) : IDomain;
+            public static class Caller
+            {
+                public static void Go(IPublisher p)
+                {
+                    IDomain e = new OptOut(1);
+                    p.Publish(e);
+                }
+            }
+            """
+        );
+
+        var reported = driver
+            .GetRunResult()
+            .Diagnostics.Where(static x => x.Id == "PMGEN003")
+            .ToArray();
+        await Assert
+            .That(reported.Length)
+            .IsGreaterThan(0)
+            .Because("a base-typed publish of an opted-out type must be reported");
+    }
+
+    [Test]
+    public async Task HandlerOnlyAtAssemblyLevel_RemovesEveryBridge()
+    {
+        // The attribute declares AttributeTargets.Assembly, so the generator has to read it
+        // off the assembly symbol and not only off type declarations - an assembly-level
+        // declaration that the pipeline cannot see is a rule that silently does nothing.
+        var (driver, _) = RunGeneratorOn(
+            """
+            using PicoMediator.Abs;
+            [assembly: PicoMediatorHandlerOnly]
+            namespace N;
+            public interface IDomain : IEvent { }
+            public sealed record A(int V) : IDomain;
+            public sealed record B(int V) : IDomain;
+            """
+        );
+
+        var bridges = FindGeneratedSource(driver, "MediatorEventDispatchers");
+        await Assert
+            .That(bridges ?? string.Empty)
+            .DoesNotContain("EventDispatcher_globalN_IDomain")
+            .Because("an assembly-level PicoMediatorHandlerOnly must reach the generator too");
+    }
+
     [Test]
     public async Task EmittedConfiguratorIds_HandlersAlwaysSortBeforeBridges()
     {
