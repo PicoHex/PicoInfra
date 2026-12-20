@@ -188,6 +188,44 @@ suppressions publish returns `1`, with them `0` and the executable exits `0`.
 `-p:TrimmerSingleWarn=false`. Grepping a consumer log for `IL3050` and finding nothing does not mean the
 assembly was clean; it means the detail was collapsed.
 
+## AOT size: the dehydrate switch is the one that matters, and it needs a preference
+
+On Windows ILC passes `--dehydrate` **only** when `OptimizationPreference=Size` (or when the dehydrate
+switch is forced on explicitly). The condition in `Microsoft.NETCore.Native.targets:267` reads: `$(_targetOS)
+!= 'win'`, or `OptimizationPreference == 'Size'`, or `IlcDehydrate == 'true'`. The Speed default therefore
+keeps frozen objects **hydrated** — resident
+data plus a resident relocation table — and that is where the megabytes are, not in the optimiser level.
+
+Measured here (win-x64, clean publish, one variable changed):
+
+| Binary | Speed | Size | delta |
+|---|---:|---:|---:|
+| `PicoDI.AotVerify.exe` | 2,134,528 | **1,906,688** | **-10.7%** |
+| `PicoDI.Sample.exe` | 2,351,616 | **1,956,352** | **-16.8%** |
+
+Verified in the generated `.ilc.rsp`: Speed carries neither the dehydrate switch nor the Size optimiser
+flag; Size carries both. The Size binaries still run (`PicoDI AOT verification: ok`, and the sample reaches
+its final line). Reported by PicoAgent, who found the same missing switch in their own targets and measured
+-3.4 MB there.
+
+The tier is `aggressive`, which covers **samples and benchmarks only** — `minimal` (tests, `AotVerify`) is
+deliberately left on the default, and the gate binary staying at 2,134,528 B is the check that the change
+stayed scoped. Two things that look like costs and are not:
+
+- **Benchmarks are unaffected.** They measure JIT (`dotnet run -c Release`, with `PublishAotOnRun` false
+  locally), and `OptimizationPreference` is consumed only by the ILC targets.
+- **Nothing that ships is affected.** No packable project is an `Exe` (checked: 0 of 20), and the
+  `aggressive` tier does not reach them anyway.
+
+The property carries a `Condition` (`== ''`) so a command line `-p:OptimizationPreference=Speed` or a
+csproj-level override still wins. PicoAgent's first version was bare and had no way to override it from a
+project file.
+
+**The trap that fell twice, once in each repository:** the XML comment explaining the switch cannot spell
+it with leading dashes. `--dehydrate` inside `<!-- ... -->` is an XML comment containing `--`, which is
+illegal — MSBuild fails the whole `Directory.Build.targets` with `MSB4024`, and since that file is imported
+by every project, **one comment breaks the entire solution build**. Write "the dehydrate switch" in prose.
+
 ## What to do
 
 1. **Read the skill first** — `picohex-picoserde`. It is organised by what a caller needs (supported types,
