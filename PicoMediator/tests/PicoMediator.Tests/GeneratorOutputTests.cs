@@ -87,6 +87,26 @@ public sealed class GeneratorOutputTests
         return null;
     }
 
+    // The bridge Handle must not be async. It only returns what Forward gives back, so an async
+    // state machine there is dead weight: on the PicoAgent daemon AOT map (1,425 events) the
+    // Handle state machines were 134,578 B of the 376,688 B dispatcher footprint.
+    [Test]
+    public async Task BridgeHandle_IsNotAsync()
+    {
+        var bridges = FindGeneratedSource(
+            RunGenerator("PicoMediator.Tests"),
+            "MediatorEventDispatchers"
+        );
+        await Assert.That(bridges).IsNotNull();
+
+        await Assert
+            .That(bridges!)
+            .Contains("public global::System.Threading.Tasks.ValueTask Handle(");
+        await Assert
+            .That(bridges!)
+            .DoesNotContain("public async global::System.Threading.Tasks.ValueTask Handle(");
+    }
+
     [Test]
     public async Task EmittedConfiguratorIds_HandlersAlwaysSortBeforeBridges()
     {
