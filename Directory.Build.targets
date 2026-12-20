@@ -33,6 +33,20 @@
          skill) and is intentionally NOT defaulted here. -->
     <StackTraceSupport>false</StackTraceSupport>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Size, not the Speed default. Measured on PicoDI.AotVerify (win-x64, clean
+         publish, one variable changed): 2,134,528 to 1,906,688 B, down 227,840 (10.7%).
+         The gain is not the optimiser level itself: on Windows ILC only passes the
+         dehydrate switch when OptimizationPreference=Size
+         (Microsoft.NETCore.Native.targets:267), and dehydrate is where the megabytes live
+         (frozen objects are not rehydrated into resident data plus a resident relocation
+         table). Verified in the generated `.ilc.rsp`: Speed carries neither dehydrate nor
+         Os, Size carries both. AotVerify still runs: "PicoDI AOT verification: ok".
+         Benchmarks keep measuring JIT (`dotnet run -c Release`, PublishAotOnRun false
+         locally), so their throughput numbers do not move; only an AOT publish is
+         affected, and in CI that is the samples smoke run.
+         Override with -p:OptimizationPreference=Speed for throughput-sensitive builds. -->
+    <OptimizationPreference Condition="'$(OptimizationPreference)' == ''"
+      >Size</OptimizationPreference>
   </PropertyGroup>
 
   <!--
