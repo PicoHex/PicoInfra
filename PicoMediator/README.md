@@ -116,7 +116,7 @@ await mediator.Publish(new OrderCreated(id, item));
 Publishing through a base-typed variable reaches concrete subscribers via
 generated bridge subscribers (`PicoMediator.Gen` scans all `INotification`
 implementations — `IEvent` included, since it derives from it — and their inheritance; `AddPicoMediator()` registers one
-bridge per non-concrete base type):
+bridge per non-concrete base type, unless the event type opts out — see below):
 
 ```csharp
 IReadOnlyList<IEvent> events = [new OrderPaid(1), new OrderShipped(2)];
@@ -141,7 +141,9 @@ dispatch is compile-time-table based, AOT-safe, zero reflection.
 ### Opting out of the bridge: `[PicoMediatorHandlerOnly]`
 
 A base-typed publish bridge costs AOT image bytes per event type — on a 1,425-event application
-every bridge together was 376,688 B. If you never publish through a base type, you can say so:
+every bridge together was 376,688 B at 2026.13.1 (295,701 B after 2026.13.2's `Handle` de-async —
+the rest is the `Forward<TEvent>` state machine per event type, which no API shape change can
+remove). If you never publish through a base type, you can say so:
 
 ```csharp
 [PicoMediatorHandlerOnly]

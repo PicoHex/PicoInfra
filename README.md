@@ -285,7 +285,10 @@ var user = await mediator.Send<GetUser, User>(new GetUser(1));
   - Scans for `ICommandHandler<TCommand, TResponse>` / `ISubscriber<TEvent>` implementations
   - Discovery is keyed on **`INotification`**, so a type that is only a notification — not an event —
     is dispatched too; base-type bridges are emitted for every interface in the chain that has
-    concrete implementors, which is why the count follows your own hierarchy
+    concrete implementors, which is why the count follows your own hierarchy — **unless the
+    event type opts out** with `[PicoMediatorHandlerOnly]` (2026.14.0+; a subclass of
+    `[PicoMediatorGenerated]` — the parent means all capabilities, and not marking is that
+    same default)
   - Emits a `MediatorSwitchDispatch` class with a type-switch over all request types
   - Registers via `GeneratedDispatch.RegisterSwitch()` in a `ModuleInitializer`
   - Compile-time dispatch avoids `IMediator.Send<T>` boxing overhead on the hot path
