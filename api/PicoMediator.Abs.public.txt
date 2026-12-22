@@ -1,3 +1,5 @@
+B:PicoMediator.Abs.PicoMediatorGeneratedAttribute : System.Attribute
+B:PicoMediator.Abs.PicoMediatorHandlerOnlyAttribute : PicoMediator.Abs.PicoMediatorGeneratedAttribute
 I:PicoMediator.Abs.ICommand`1 : PicoMediator.Abs.IMessage
 I:PicoMediator.Abs.IEvent : PicoMediator.Abs.IMessage
 I:PicoMediator.Abs.IEvent : PicoMediator.Abs.INotification
@@ -9,6 +11,10 @@ M:PicoMediator.Abs.IPublisher.PublishParallel``1(TEvent event, System.Threading.
 M:PicoMediator.Abs.IPublisher.Publish``1(TEvent event, System.Threading.CancellationToken ct = null) : System.Threading.Tasks.ValueTask abstract
 M:PicoMediator.Abs.IRequester.Send``2(TCommand command, System.Threading.CancellationToken ct = null) : System.Threading.Tasks.ValueTask`1<TResponse> abstract
 M:PicoMediator.Abs.ISubscriber`1.Handle(TEvent event, System.Threading.CancellationToken ct = null) : System.Threading.Tasks.ValueTask abstract
+M:PicoMediator.Abs.PicoMediatorGeneratedAttribute..ctor() : void
+M:PicoMediator.Abs.PicoMediatorHandlerOnlyAttribute..ctor() : void
+T:class PicoMediator.Abs.PicoMediatorGeneratedAttribute
+T:class PicoMediator.Abs.PicoMediatorHandlerOnlyAttribute
 T:interface PicoMediator.Abs.ICommandHandler`2
 T:interface PicoMediator.Abs.ICommand`1
 T:interface PicoMediator.Abs.IEvent
