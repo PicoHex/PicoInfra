@@ -1,4 +1,4 @@
-# Upstream: PicoSerDe `2026.19.*` — this repo floats, and reads the newest patch the feed offers
+# Upstream: PicoSerDe `2026.20.*` — this repo floats, and reads the newest patch the feed offers
 
 **Read the `picohex-picoserde` skill before adapting.** That skill is the usage source of truth: what the
 API is, what each format carries, what is refused, and which target framework you get. This file only says
@@ -6,17 +6,29 @@ API is, what each format carries, what is refused, and which target framework yo
 
 ## Where you are
 
-**The declaration is `2026.19.*` and it floats**, so this file deliberately does not name a patch: naming one
+**The declaration is `2026.20.*` and it floats**, so this file deliberately does not name a patch: naming one
 made the header stale on every upstream patch (`2026.18.2` was true when it was written and false within a
 day). To see what it resolves to right now:
 
 ```bash
 grep -ohE '"PicoSerDe\.Core/[0-9.]+"' */src/*/obj/project.assets.json | sort -u
-# -> "PicoSerDe.Core/2026.19.0"
+# -> "PicoSerDe.Core/2026.20.1"
 ```
 
-Verified on `2026.19.0`: `restore --force-evaluate --no-http-cache` clean, build 0 errors, **1227/0** across 13
-test projects, no source change required.
+Verified on `2026.20.1` (with PicoJetson still at `2026.20.0` — the mirror index had not listed 20.1 for it
+yet; the band floats and picks it up on the next restore): `restore --force-evaluate --no-http-cache` clean,
+build 0 errors, **1233/0** across 13 test projects, no source change required.
+
+**`2026.20.1` turns on .NET 11 runtime async** for this repo too: `Directory.Build.props` carries
+`<Features>runtime-async=on</Features>` (appended, never assigned). Measured: `PicoDI.AotVerify.exe`
+2,134,528 -> 2,107,392 B, state machines PicoDI 25 -> 1 (the iterator), PicoLog 27 -> 1, PicoCfg 16 -> 0,
+sync-completing `Publish` ~210 -> ~155 ns/op; a truly suspending await goes the other way (1.2-1.3 us ->
+1.3-1.5 us, +42% B/op), and `async IAsyncEnumerable` iterators keep their state machines.
+
+**`2026.20.0` is the capability rule** (the same ruling this repo applied in 2026.14.0): the streaming
+reader is emitted only for a type something streams. `HasStreamingDelegate<T>()` now reads **false** for a
+type nothing streams (call `DeserializeFromStreamAsync<T>` and it is true again); `[PicoSerializable]` is
+unchanged. **This repo calls neither** (grep = 0), so the change is invisible here.
 
 **`2026.19.0` is a bug-fix release, and one of the bugs was in the version this repo was running.**
 `2026.18.3` made `TimeSpan` read out of the wire span by decoding into `stackalloc char[128]` **inline at the
