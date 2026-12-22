@@ -172,6 +172,21 @@
     <PublishAotOnRun Condition="'$(PublishAotOnRun)' == ''">false</PublishAotOnRun>
   </PropertyGroup>
 
+  <!-- ===== .NET 11 runtime async (trial) ===== -->
+  <!--
+    runtime-async=on hands `async` suspension/resumption to the CLR/JIT: the compiler stops
+    generating the <Method>d__N state-machine type. .NET 11 BCL has it by default; the flag is
+    what a user project opts in with. The `=on` is mandatory - a bare `runtime-async` is not a
+    recognized feature name and is silently ignored, as is <UseRuntimeAsync>true</UseRuntimeAsync>.
+
+    Appended rather than assigned, so a project can still add other features.
+  -->
+  <PropertyGroup>
+    <Features Condition="'$(Features)' == ''">runtime-async=on</Features>
+    <Features Condition="'$(Features)' != '' and !$(Features.Contains('runtime-async'))"
+      >$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+
   <!-- ===== NuGet audit ===== -->
 
   <!--
