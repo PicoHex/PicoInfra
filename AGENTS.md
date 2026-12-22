@@ -15,9 +15,16 @@ grep -ohE '"PicoSerDe\.Core/[0-9.]+"' */src/*/obj/project.assets.json | sort -u
 # -> "PicoSerDe.Core/2026.20.1"
 ```
 
-Verified on `2026.20.1` (with PicoJetson still at `2026.20.0` — the mirror index had not listed 20.1 for it
-yet; the band floats and picks it up on the next restore): `restore --force-evaluate --no-http-cache` clean,
-build 0 errors, **1233/0** across 13 test projects, no source change required.
+Verified on `2026.20.1` (all five: PicoSerDe.Core / PicoJetson / PicoYaml / PicoIni / PicoToml):
+`restore --force-evaluate --no-http-cache` clean, build 0 errors, **1233/0** across 13 test projects, no
+source change required.
+
+**A restore that quietly drops a package can also be the local HTTP cache.** After the mirror index
+caught up with `picoserde.core 2026.20.1`, a plain `restore --force-evaluate` still dropped
+`PicoSerDe.Core` from `PicoCfg.Yaml`/`PicoCfg.Toml` (build then failed CS0246 'PicoSerDe' not found) —
+the cached *index* said 20.0. `--no-http-cache` fixed it; `dotnet nuget locals http-cache --clear` is the
+persistent form. So the order is: `--force-evaluate` first for lock files, `--no-http-cache` second for
+a stale index — and only then conclude the package is missing.
 
 **`2026.20.1` turns on .NET 11 runtime async** for this repo too: `Directory.Build.props` carries
 `<Features>runtime-async=on</Features>` (appended, never assigned). Measured: `PicoDI.AotVerify.exe`
