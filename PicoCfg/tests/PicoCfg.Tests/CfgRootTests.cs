@@ -568,7 +568,6 @@ public class CfgRootTests
         {
             if (active > MaxConcurrentReloads)
                 MaxConcurrentReloads = active;
-            coordination.RecordObserved();
         }
     }
 
@@ -579,12 +578,18 @@ public class CfgRootTests
         );
         private int _activeReloads;
         private int _enteredReloads;
+        private int _maxObservedConcurrentReloads;
 
-        public int MaxObservedConcurrentReloads { get; private set; }
+        public int MaxObservedConcurrentReloads => Volatile.Read(ref _maxObservedConcurrentReloads);
 
         public int Enter()
         {
             var active = Interlocked.Increment(ref _activeReloads);
+            // Record the peak BEFORE signalling _allEntered. Recording after the signal raced:
+            // once it completes the other provider resumes on a pool thread and its finally
+            // runs Exit(), so this thread could read _activeReloads as 1 even though both
+            // providers were inside Enter() at the same time (failed on a linux-x64 CI run).
+            RecordObserved(active);
             if (Interlocked.Increment(ref _enteredReloads) == expectedConcurrentReloads)
                 _allEntered.TrySetResult();
 
@@ -595,11 +600,15 @@ public class CfgRootTests
 
         public void Exit() => Interlocked.Decrement(ref _activeReloads);
 
-        public void RecordObserved()
+        private void RecordObserved(int active)
         {
-            var current = _activeReloads;
-            if (current > MaxObservedConcurrentReloads)
-                MaxObservedConcurrentReloads = current;
+            var observed = Volatile.Read(ref _maxObservedConcurrentReloads);
+            while (
+                active > observed
+                && Interlocked.CompareExchange(ref _maxObservedConcurrentReloads, active, observed)
+                    != observed
+            )
+                observed = Volatile.Read(ref _maxObservedConcurrentReloads);
         }
     }
 
