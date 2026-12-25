@@ -67,6 +67,11 @@ public class CfgBuilderTomlExtensionsTests
             await Assert.That(root.GetValue("Name")).IsEqualTo("first");
 
             await File.WriteAllTextAsync(path, "Name = \"second\"");
+            // Windows file timestamps come from a clock that ticks every ~15.6 ms: a second
+            // write inside the same tick leaves File.GetLastWriteTimeUtc unchanged, and the
+            // provider treats an equal stamp as 'nothing to re-read' (TryBeginReload) - so
+            // this test could wait the full 10 s and fail. Move the stamp, do not race the clock.
+            File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddSeconds(1));
 
             var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
             while (root.GetValue("Name") != "second" && DateTime.UtcNow < deadline)

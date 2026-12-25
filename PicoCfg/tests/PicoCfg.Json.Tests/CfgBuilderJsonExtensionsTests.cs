@@ -81,6 +81,11 @@ public class CfgBuilderJsonExtensionsTests
             await Assert.That(root.GetValue("Name")).IsEqualTo("first");
 
             await File.WriteAllTextAsync(path, """{"Name": "second"}""");
+            // Windows file timestamps come from a clock that ticks every ~15.6 ms: a second
+            // write inside the same tick leaves File.GetLastWriteTimeUtc unchanged, and the
+            // provider treats an equal stamp as 'nothing to re-read' (TryBeginReload) - so
+            // this test could wait the full 10 s and fail. Move the stamp, do not race the clock.
+            File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddSeconds(1));
 
             // The file source watches the file and re-parses on change; the
             // root is pull-based, so reload until the new value is visible.
